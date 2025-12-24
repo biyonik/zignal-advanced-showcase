@@ -1,0 +1,10 @@
+/**
+ * @fileoverview
+ * TR: Zignal Native UI bileşenleri barrel export dosyası.
+ * Vanilla HTML elementleri kullanan bileşenler.
+ *
+ * EN: Barrel export file for Zignal Native UI components.
+ * Components that use vanilla HTML elements.
+ */
+export * from './zg-auto-field.component';
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiaW5kZXguanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi8uLi9zcmMvbGliL3VpL25hdGl2ZS9pbmRleC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQTs7Ozs7OztHQU9HO0FBRUgsY0FBYywyQkFBMkIsQ0FBQyIsInNvdXJjZXNDb250ZW50IjpbIi8qKlxuICogQGZpbGVvdmVydmlld1xuICogVFI6IFppZ25hbCBOYXRpdmUgVUkgYmlsZcWfZW5sZXJpIGJhcnJlbCBleHBvcnQgZG9zeWFzxLEuXG4gKiBWYW5pbGxhIEhUTUwgZWxlbWVudGxlcmkga3VsbGFuYW4gYmlsZcWfZW5sZXIuXG4gKlxuICogRU46IEJhcnJlbCBleHBvcnQgZmlsZSBmb3IgWmlnbmFsIE5hdGl2ZSBVSSBjb21wb25lbnRzLlxuICogQ29tcG9uZW50cyB0aGF0IHVzZSB2YW5pbGxhIEhUTUwgZWxlbWVudHMuXG4gKi9cblxuZXhwb3J0ICogZnJvbSAnLi96Zy1hdXRvLWZpZWxkLmNvbXBvbmVudCc7XG4iXX0=

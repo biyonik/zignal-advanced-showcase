@@ -1,0 +1,130 @@
+// Direct imports to avoid circular dependency
+import { StringField } from '../fields/string.field';
+import { NumberField } from '../fields/number.field';
+import { BooleanField } from '../fields/boolean.field';
+import { DateField } from '../fields/date.field';
+import { SelectField } from '../fields/select.field';
+import { PasswordField } from '../fields/password.field';
+import { EmailField } from '../fields/email.field';
+import { UrlField } from '../fields/url.field';
+import { PhoneField } from '../fields/phone.field';
+import { ColorField } from '../fields/color.field';
+import { FileField } from '../fields/file.field';
+import { TextareaField } from '../fields/textarea.field';
+import { MultiselectField } from '../fields/multiselect.field';
+import { GroupField } from '../fields/group.field';
+/**
+ * TR: Field tipleri ile sınıflarını eşleştiren registry.
+ *
+ * Bu registry, JSON schema'dan dinamik form oluşturulurken
+ * hangi tip için hangi Field sınıfının kullanılacağını belirler.
+ *
+ * Yeni field tipi eklemek için:
+ * 1. Field sınıfını oluştur (BaseField'dan türet)
+ * 2. Bu registry'ye kaydet
+ *
+ * EN: Registry mapping field types to their classes.
+ *
+ * This registry determines which Field class to use for which type
+ * when creating dynamic forms from JSON schema.
+ *
+ * To add new field type:
+ * 1. Create field class (derive from BaseField)
+ * 2. Register in this registry
+ *
+ * @example
+ * ```typescript
+ * // Registry'ye yeni tip ekleme
+ * FIELD_REGISTRY['custom'] = CustomField;
+ *
+ * // Factory'de kullanımı
+ * const FieldClass = FIELD_REGISTRY['string']; // StringField
+ * const field = new FieldClass('name', 'İsim', config);
+ * ```
+ */
+export const FIELD_REGISTRY = {
+    // TR: Metin alanları
+    // EN: Text fields
+    string: StringField,
+    text: TextareaField,
+    textarea: TextareaField,
+    password: PasswordField,
+    email: EmailField,
+    url: UrlField,
+    phone: PhoneField,
+    // TR: Sayısal alanlar
+    // EN: Numeric fields
+    number: NumberField,
+    integer: NumberField,
+    decimal: NumberField,
+    // TR: Boolean alanlar
+    // EN: Boolean fields
+    boolean: BooleanField,
+    checkbox: BooleanField,
+    toggle: BooleanField,
+    // TR: Tarih alanları
+    // EN: Date fields
+    date: DateField,
+    // TR: Seçim alanları
+    // EN: Selection fields
+    select: SelectField,
+    enum: SelectField,
+    multiselect: MultiselectField,
+    // TR: Özel alanlar
+    // EN: Special fields
+    color: ColorField,
+    file: FileField,
+    // TR: Kompleks alanlar
+    // EN: Complex fields
+    group: GroupField,
+};
+/**
+ * TR: Registry'ye yeni bir field tipi kaydeder.
+ * Runtime'da dinamik olarak yeni field tipleri eklemek için kullanılır.
+ *
+ * EN: Registers a new field type to registry.
+ * Used to dynamically add new field types at runtime.
+ *
+ * @param type - TR: Field tipi (string identifier)
+ *               EN: Field type (string identifier)
+ * @param fieldClass - TR: Field sınıfı (BaseField'dan türemiş)
+ *                     EN: Field class (derived from BaseField)
+ *
+ * @example
+ * ```typescript
+ * // Özel field tipi kaydetme
+ * registerFieldType('phone', PhoneField);
+ * registerFieldType('currency', CurrencyField);
+ * ```
+ */
+export function registerFieldType(type, fieldClass) {
+    if (FIELD_REGISTRY[type]) {
+        console.warn(`Zignal: "${type}" tipi zaten kayıtlı. Üzerine yazılıyor.`, `Zignal: Type "${type}" is already registered. Overwriting.`);
+    }
+    FIELD_REGISTRY[type] = fieldClass;
+}
+/**
+ * TR: Belirtilen tipin registry'de kayıtlı olup olmadığını kontrol eder.
+ *
+ * EN: Checks if the specified type is registered in the registry.
+ *
+ * @param type - TR: Kontrol edilecek tip
+ *               EN: Type to check
+ * @returns TR: Kayıtlı ise true
+ *          EN: True if registered
+ */
+export function isFieldTypeRegistered(type) {
+    return type in FIELD_REGISTRY;
+}
+/**
+ * TR: Registry'deki tüm kayıtlı tipleri döndürür.
+ *
+ * EN: Returns all registered types in registry.
+ *
+ * @returns TR: Kayıtlı tip listesi
+ *          EN: List of registered types
+ */
+export function getRegisteredFieldTypes() {
+    return Object.keys(FIELD_REGISTRY);
+}
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoicmVnaXN0cnkuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi9zcmMvbGliL2NvcmUvcmVnaXN0cnkudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6IkFBR0EsOENBQThDO0FBQzlDLE9BQU8sRUFBRSxXQUFXLEVBQUUsTUFBTSx3QkFBd0IsQ0FBQztBQUNyRCxPQUFPLEVBQUUsV0FBVyxFQUFFLE1BQU0sd0JBQXdCLENBQUM7QUFDckQsT0FBTyxFQUFFLFlBQVksRUFBRSxNQUFNLHlCQUF5QixDQUFDO0FBQ3ZELE9BQU8sRUFBRSxTQUFTLEVBQUUsTUFBTSxzQkFBc0IsQ0FBQztBQUNqRCxPQUFPLEVBQUUsV0FBVyxFQUFFLE1BQU0sd0JBQXdCLENBQUM7QUFDckQsT0FBTyxFQUFFLGFBQWEsRUFBRSxNQUFNLDBCQUEwQixDQUFDO0FBQ3pELE9BQU8sRUFBRSxVQUFVLEVBQUUsTUFBTSx1QkFBdUIsQ0FBQztBQUNuRCxPQUFPLEVBQUUsUUFBUSxFQUFFLE1BQU0scUJBQXFCLENBQUM7QUFDL0MsT0FBTyxFQUFFLFVBQVUsRUFBRSxNQUFNLHVCQUF1QixDQUFDO0FBQ25ELE9BQU8sRUFBRSxVQUFVLEVBQUUsTUFBTSx1QkFBdUIsQ0FBQztBQUNuRCxPQUFPLEVBQUUsU0FBUyxFQUFFLE1BQU0sc0JBQXNCLENBQUM7QUFDakQsT0FBTyxFQUFFLGFBQWEsRUFBRSxNQUFNLDBCQUEwQixDQUFDO0FBQ3pELE9BQU8sRUFBRSxnQkFBZ0IsRUFBRSxNQUFNLDZCQUE2QixDQUFDO0FBQy9ELE9BQU8sRUFBRSxVQUFVLEVBQUUsTUFBTSx1QkFBdUIsQ0FBQztBQTBCbkQ7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7R0E0Qkc7QUFDSCxNQUFNLENBQUMsTUFBTSxjQUFjLEdBQTBDO0lBQ2pFLHFCQUFxQjtJQUNyQixrQkFBa0I7SUFDbEIsTUFBTSxFQUFFLFdBQVc7SUFDbkIsSUFBSSxFQUFFLGFBQWE7SUFDbkIsUUFBUSxFQUFFLGFBQWE7SUFDdkIsUUFBUSxFQUFFLGFBQWE7SUFDdkIsS0FBSyxFQUFFLFVBQVU7SUFDakIsR0FBRyxFQUFFLFFBQVE7SUFDYixLQUFLLEVBQUUsVUFBVTtJQUVqQixzQkFBc0I7SUFDdEIscUJBQXFCO0lBQ3JCLE1BQU0sRUFBRSxXQUFXO0lBQ25CLE9BQU8sRUFBRSxXQUFXO0lBQ3BCLE9BQU8sRUFBRSxXQUFXO0lBRXBCLHNCQUFzQjtJQUN0QixxQkFBcUI7SUFDckIsT0FBTyxFQUFFLFlBQVk7SUFDckIsUUFBUSxFQUFFLFlBQVk7SUFDdEIsTUFBTSxFQUFFLFlBQVk7SUFFcEIscUJBQXFCO0lBQ3JCLGtCQUFrQjtJQUNsQixJQUFJLEVBQUUsU0FBUztJQUVmLHFCQUFxQjtJQUNyQix1QkFBdUI7SUFDdkIsTUFBTSxFQUFFLFdBQVc7SUFDbkIsSUFBSSxFQUFFLFdBQVc7SUFDakIsV0FBVyxFQUFFLGdCQUFnQjtJQUU3QixtQkFBbUI7SUFDbkIscUJBQXFCO0lBQ3JCLEtBQUssRUFBRSxVQUFVO0lBQ2pCLElBQUksRUFBRSxTQUFTO0lBRWYsdUJBQXVCO0lBQ3ZCLHFCQUFxQjtJQUNyQixLQUFLLEVBQUUsVUFBVTtDQUNwQixDQUFDO0FBRUY7Ozs7Ozs7Ozs7Ozs7Ozs7OztHQWtCRztBQUNILE1BQU0sVUFBVSxpQkFBaUIsQ0FDN0IsSUFBWSxFQUNaLFVBQStCO0lBRS9CLElBQUksY0FBYyxDQUFDLElBQUksQ0FBQyxFQUFFLENBQUM7UUFDdkIsT0FBTyxDQUFDLElBQUksQ0FDUixZQUFZLElBQUksMENBQTBDLEVBQzFELGlCQUFpQixJQUFJLHVDQUF1QyxDQUMvRCxDQUFDO0lBQ04sQ0FBQztJQUNELGNBQWMsQ0FBQyxJQUFJLENBQUMsR0FBRyxVQUFVLENBQUM7QUFDdEMsQ0FBQztBQUVEOzs7Ozs7Ozs7R0FTRztBQUNILE1BQU0sVUFBVSxxQkFBcUIsQ0FBQyxJQUFZO0lBQzlDLE9BQU8sSUFBSSxJQUFJLGNBQWMsQ0FBQztBQUNsQyxDQUFDO0FBRUQ7Ozs7Ozs7R0FPRztBQUNILE1BQU0sVUFBVSx1QkFBdUI7SUFDbkMsT0FBTyxNQUFNLENBQUMsSUFBSSxDQUFDLGNBQWMsQ0FBQyxDQUFDO0FBQ3ZDLENBQUMiLCJzb3VyY2VzQ29udGVudCI6WyJpbXBvcnQgeyBUeXBlIH0gZnJvbSAnQGFuZ3VsYXIvY29yZSc7XG5pbXBvcnQgeyBJRmllbGQgfSBmcm9tICcuL2ludGVyZmFjZXMnO1xuXG4vLyBEaXJlY3QgaW1wb3J0cyB0byBhdm9pZCBjaXJjdWxhciBkZXBlbmRlbmN5XG5pbXBvcnQgeyBTdHJpbmdGaWVsZCB9IGZyb20gJy4uL2ZpZWxkcy9zdHJpbmcuZmllbGQnO1xuaW1wb3J0IHsgTnVtYmVyRmllbGQgfSBmcm9tICcuLi9maWVsZHMvbnVtYmVyLmZpZWxkJztcbmltcG9ydCB7IEJvb2xlYW5GaWVsZCB9IGZyb20gJy4uL2ZpZWxkcy9ib29sZWFuLmZpZWxkJztcbmltcG9ydCB7IERhdGVGaWVsZCB9IGZyb20gJy4uL2ZpZWxkcy9kYXRlLmZpZWxkJztcbmltcG9ydCB7IFNlbGVjdEZpZWxkIH0gZnJvbSAnLi4vZmllbGRzL3NlbGVjdC5maWVsZCc7XG5pbXBvcnQgeyBQYXNzd29yZEZpZWxkIH0gZnJvbSAnLi4vZmllbGRzL3Bhc3N3b3JkLmZpZWxkJztcbmltcG9ydCB7IEVtYWlsRmllbGQgfSBmcm9tICcuLi9maWVsZHMvZW1haWwuZmllbGQnO1xuaW1wb3J0IHsgVXJsRmllbGQgfSBmcm9tICcuLi9maWVsZHMvdXJsLmZpZWxkJztcbmltcG9ydCB7IFBob25lRmllbGQgfSBmcm9tICcuLi9maWVsZHMvcGhvbmUuZmllbGQnO1xuaW1wb3J0IHsgQ29sb3JGaWVsZCB9IGZyb20gJy4uL2ZpZWxkcy9jb2xvci5maWVsZCc7XG5pbXBvcnQgeyBGaWxlRmllbGQgfSBmcm9tICcuLi9maWVsZHMvZmlsZS5maWVsZCc7XG5pbXBvcnQgeyBUZXh0YXJlYUZpZWxkIH0gZnJvbSAnLi4vZmllbGRzL3RleHRhcmVhLmZpZWxkJztcbmltcG9ydCB7IE11bHRpc2VsZWN0RmllbGQgfSBmcm9tICcuLi9maWVsZHMvbXVsdGlzZWxlY3QuZmllbGQnO1xuaW1wb3J0IHsgR3JvdXBGaWVsZCB9IGZyb20gJy4uL2ZpZWxkcy9ncm91cC5maWVsZCc7XG5cbi8qKlxuICogQGZpbGVvdmVydmlld1xuICogVFI6IEZpZWxkIHRpcGxlcmluaSBpbGdpbGkgc8SxbsSxZmxhcmxhIGXFn2xlxZ90aXJlbiByZWdpc3RyeS5cbiAqIERpbmFtaWsgZm9ybSBvbHXFn3R1cm1hZGEgaGFuZ2kgdGlwaW4gaGFuZ2kgc8SxbsSxZmEga2FyxZ/EsWzEsWsgZ2VsZGnEn2luaSBiZWxpcmxlci5cbiAqXG4gKiBFTjogUmVnaXN0cnkgbWFwcGluZyBmaWVsZCB0eXBlcyB0byB0aGVpciBjb3JyZXNwb25kaW5nIGNsYXNzZXMuXG4gKiBEZXRlcm1pbmVzIHdoaWNoIHR5cGUgbWFwcyB0byB3aGljaCBjbGFzcyBpbiBkeW5hbWljIGZvcm0gY3JlYXRpb24uXG4gKlxuICogQGF1dGhvciBBaG1ldCBBTFRVTiA8YWhtZXQuYWx0dW42MEBnbWFpbC5jb20+XG4gKiBAc2VlIGh0dHBzOi8vZ2l0aHViLmNvbS9iaXlvbmlrL3ppZ25hbFxuICovXG5cbi8qKlxuICogVFI6IEZpZWxkIGNvbnN0cnVjdG9yIHRpcCB0YW7EsW3EsS5cbiAqIFJlZ2lzdHJ5J2RlIHNha2xhbmFjYWsgZmllbGQgc8SxbsSxZmxhcsSxbsSxbiB0aXAgdGFuxLFtxLFuxLEgc2HEn2xhci5cbiAqXG4gKiBFTjogRmllbGQgY29uc3RydWN0b3IgdHlwZSBkZWZpbml0aW9uLlxuICogUHJvdmlkZXMgdHlwZSBkZWZpbml0aW9uIGZvciBmaWVsZCBjbGFzc2VzIHRvIGJlIHN0b3JlZCBpbiByZWdpc3RyeS5cbiAqXG4gKiBAdGVtcGxhdGUgVCAtIFRSOiBGaWVsZCfEsW4gZGXEn2VyIHRpcGlcbiAqICAgICAgICAgICAgICAgRU46IFZhbHVlIHR5cGUgb2YgdGhlIGZpZWxkXG4gKi9cbmV4cG9ydCB0eXBlIEZpZWxkQ29uc3RydWN0b3I8VCA9IHVua25vd24+ID0gVHlwZTxJRmllbGQ8VD4+O1xuXG4vKipcbiAqIFRSOiBGaWVsZCB0aXBsZXJpIGlsZSBzxLFuxLFmbGFyxLFuxLEgZcWfbGXFn3RpcmVuIHJlZ2lzdHJ5LlxuICpcbiAqIEJ1IHJlZ2lzdHJ5LCBKU09OIHNjaGVtYSdkYW4gZGluYW1payBmb3JtIG9sdcWfdHVydWx1cmtlblxuICogaGFuZ2kgdGlwIGnDp2luIGhhbmdpIEZpZWxkIHPEsW7EsWbEsW7EsW4ga3VsbGFuxLFsYWNhxJ/EsW7EsSBiZWxpcmxlci5cbiAqXG4gKiBZZW5pIGZpZWxkIHRpcGkgZWtsZW1layBpw6dpbjpcbiAqIDEuIEZpZWxkIHPEsW7EsWbEsW7EsSBvbHXFn3R1ciAoQmFzZUZpZWxkJ2RhbiB0w7xyZXQpXG4gKiAyLiBCdSByZWdpc3RyeSd5ZSBrYXlkZXRcbiAqXG4gKiBFTjogUmVnaXN0cnkgbWFwcGluZyBmaWVsZCB0eXBlcyB0byB0aGVpciBjbGFzc2VzLlxuICpcbiAqIFRoaXMgcmVnaXN0cnkgZGV0ZXJtaW5lcyB3aGljaCBGaWVsZCBjbGFzcyB0byB1c2UgZm9yIHdoaWNoIHR5cGVcbiAqIHdoZW4gY3JlYXRpbmcgZHluYW1pYyBmb3JtcyBmcm9tIEpTT04gc2NoZW1hLlxuICpcbiAqIFRvIGFkZCBuZXcgZmllbGQgdHlwZTpcbiAqIDEuIENyZWF0ZSBmaWVsZCBjbGFzcyAoZGVyaXZlIGZyb20gQmFzZUZpZWxkKVxuICogMi4gUmVnaXN0ZXIgaW4gdGhpcyByZWdpc3RyeVxuICpcbiAqIEBleGFtcGxlXG4gKiBgYGB0eXBlc2NyaXB0XG4gKiAvLyBSZWdpc3RyeSd5ZSB5ZW5pIHRpcCBla2xlbWVcbiAqIEZJRUxEX1JFR0lTVFJZWydjdXN0b20nXSA9IEN1c3RvbUZpZWxkO1xuICpcbiAqIC8vIEZhY3RvcnknZGUga3VsbGFuxLFtxLFcbiAqIGNvbnN0IEZpZWxkQ2xhc3MgPSBGSUVMRF9SRUdJU1RSWVsnc3RyaW5nJ107IC8vIFN0cmluZ0ZpZWxkXG4gKiBjb25zdCBmaWVsZCA9IG5ldyBGaWVsZENsYXNzKCduYW1lJywgJ8Swc2ltJywgY29uZmlnKTtcbiAqIGBgYFxuICovXG5leHBvcnQgY29uc3QgRklFTERfUkVHSVNUUlk6IFJlY29yZDxzdHJpbmcsIEZpZWxkQ29uc3RydWN0b3I8YW55Pj4gPSB7XG4gICAgLy8gVFI6IE1ldGluIGFsYW5sYXLEsVxuICAgIC8vIEVOOiBUZXh0IGZpZWxkc1xuICAgIHN0cmluZzogU3RyaW5nRmllbGQsXG4gICAgdGV4dDogVGV4dGFyZWFGaWVsZCxcbiAgICB0ZXh0YXJlYTogVGV4dGFyZWFGaWVsZCxcbiAgICBwYXNzd29yZDogUGFzc3dvcmRGaWVsZCxcbiAgICBlbWFpbDogRW1haWxGaWVsZCxcbiAgICB1cmw6IFVybEZpZWxkLFxuICAgIHBob25lOiBQaG9uZUZpZWxkLFxuXG4gICAgLy8gVFI6IFNhecSxc2FsIGFsYW5sYXJcbiAgICAvLyBFTjogTnVtZXJpYyBmaWVsZHNcbiAgICBudW1iZXI6IE51bWJlckZpZWxkLFxuICAgIGludGVnZXI6IE51bWJlckZpZWxkLFxuICAgIGRlY2ltYWw6IE51bWJlckZpZWxkLFxuXG4gICAgLy8gVFI6IEJvb2xlYW4gYWxhbmxhclxuICAgIC8vIEVOOiBCb29sZWFuIGZpZWxkc1xuICAgIGJvb2xlYW46IEJvb2xlYW5GaWVsZCxcbiAgICBjaGVja2JveDogQm9vbGVhbkZpZWxkLFxuICAgIHRvZ2dsZTogQm9vbGVhbkZpZWxkLFxuXG4gICAgLy8gVFI6IFRhcmloIGFsYW5sYXLEsVxuICAgIC8vIEVOOiBEYXRlIGZpZWxkc1xuICAgIGRhdGU6IERhdGVGaWVsZCxcblxuICAgIC8vIFRSOiBTZcOnaW0gYWxhbmxhcsSxXG4gICAgLy8gRU46IFNlbGVjdGlvbiBmaWVsZHNcbiAgICBzZWxlY3Q6IFNlbGVjdEZpZWxkLFxuICAgIGVudW06IFNlbGVjdEZpZWxkLFxuICAgIG11bHRpc2VsZWN0OiBNdWx0aXNlbGVjdEZpZWxkLFxuXG4gICAgLy8gVFI6IMOWemVsIGFsYW5sYXJcbiAgICAvLyBFTjogU3BlY2lhbCBmaWVsZHNcbiAgICBjb2xvcjogQ29sb3JGaWVsZCxcbiAgICBmaWxlOiBGaWxlRmllbGQsXG5cbiAgICAvLyBUUjogS29tcGxla3MgYWxhbmxhclxuICAgIC8vIEVOOiBDb21wbGV4IGZpZWxkc1xuICAgIGdyb3VwOiBHcm91cEZpZWxkLFxufTtcblxuLyoqXG4gKiBUUjogUmVnaXN0cnkneWUgeWVuaSBiaXIgZmllbGQgdGlwaSBrYXlkZWRlci5cbiAqIFJ1bnRpbWUnZGEgZGluYW1payBvbGFyYWsgeWVuaSBmaWVsZCB0aXBsZXJpIGVrbGVtZWsgacOnaW4ga3VsbGFuxLFsxLFyLlxuICpcbiAqIEVOOiBSZWdpc3RlcnMgYSBuZXcgZmllbGQgdHlwZSB0byByZWdpc3RyeS5cbiAqIFVzZWQgdG8gZHluYW1pY2FsbHkgYWRkIG5ldyBmaWVsZCB0eXBlcyBhdCBydW50aW1lLlxuICpcbiAqIEBwYXJhbSB0eXBlIC0gVFI6IEZpZWxkIHRpcGkgKHN0cmluZyBpZGVudGlmaWVyKVxuICogICAgICAgICAgICAgICBFTjogRmllbGQgdHlwZSAoc3RyaW5nIGlkZW50aWZpZXIpXG4gKiBAcGFyYW0gZmllbGRDbGFzcyAtIFRSOiBGaWVsZCBzxLFuxLFmxLEgKEJhc2VGaWVsZCdkYW4gdMO8cmVtacWfKVxuICogICAgICAgICAgICAgICAgICAgICBFTjogRmllbGQgY2xhc3MgKGRlcml2ZWQgZnJvbSBCYXNlRmllbGQpXG4gKlxuICogQGV4YW1wbGVcbiAqIGBgYHR5cGVzY3JpcHRcbiAqIC8vIMOWemVsIGZpZWxkIHRpcGkga2F5ZGV0bWVcbiAqIHJlZ2lzdGVyRmllbGRUeXBlKCdwaG9uZScsIFBob25lRmllbGQpO1xuICogcmVnaXN0ZXJGaWVsZFR5cGUoJ2N1cnJlbmN5JywgQ3VycmVuY3lGaWVsZCk7XG4gKiBgYGBcbiAqL1xuZXhwb3J0IGZ1bmN0aW9uIHJlZ2lzdGVyRmllbGRUeXBlPFQ+KFxuICAgIHR5cGU6IHN0cmluZyxcbiAgICBmaWVsZENsYXNzOiBGaWVsZENvbnN0cnVjdG9yPFQ+XG4pOiB2b2lkIHtcbiAgICBpZiAoRklFTERfUkVHSVNUUllbdHlwZV0pIHtcbiAgICAgICAgY29uc29sZS53YXJuKFxuICAgICAgICAgICAgYFppZ25hbDogXCIke3R5cGV9XCIgdGlwaSB6YXRlbiBrYXnEsXRsxLEuIMOcemVyaW5lIHlhesSxbMSxeW9yLmAsXG4gICAgICAgICAgICBgWmlnbmFsOiBUeXBlIFwiJHt0eXBlfVwiIGlzIGFscmVhZHkgcmVnaXN0ZXJlZC4gT3ZlcndyaXRpbmcuYFxuICAgICAgICApO1xuICAgIH1cbiAgICBGSUVMRF9SRUdJU1RSWVt0eXBlXSA9IGZpZWxkQ2xhc3M7XG59XG5cbi8qKlxuICogVFI6IEJlbGlydGlsZW4gdGlwaW4gcmVnaXN0cnknZGUga2F5xLF0bMSxIG9sdXAgb2xtYWTEscSfxLFuxLEga29udHJvbCBlZGVyLlxuICpcbiAqIEVOOiBDaGVja3MgaWYgdGhlIHNwZWNpZmllZCB0eXBlIGlzIHJlZ2lzdGVyZWQgaW4gdGhlIHJlZ2lzdHJ5LlxuICpcbiAqIEBwYXJhbSB0eXBlIC0gVFI6IEtvbnRyb2wgZWRpbGVjZWsgdGlwXG4gKiAgICAgICAgICAgICAgIEVOOiBUeXBlIHRvIGNoZWNrXG4gKiBAcmV0dXJucyBUUjogS2F5xLF0bMSxIGlzZSB0cnVlXG4gKiAgICAgICAgICBFTjogVHJ1ZSBpZiByZWdpc3RlcmVkXG4gKi9cbmV4cG9ydCBmdW5jdGlvbiBpc0ZpZWxkVHlwZVJlZ2lzdGVyZWQodHlwZTogc3RyaW5nKTogYm9vbGVhbiB7XG4gICAgcmV0dXJuIHR5cGUgaW4gRklFTERfUkVHSVNUUlk7XG59XG5cbi8qKlxuICogVFI6IFJlZ2lzdHJ5J2Rla2kgdMO8bSBrYXnEsXRsxLEgdGlwbGVyaSBkw7ZuZMO8csO8ci5cbiAqXG4gKiBFTjogUmV0dXJucyBhbGwgcmVnaXN0ZXJlZCB0eXBlcyBpbiByZWdpc3RyeS5cbiAqXG4gKiBAcmV0dXJucyBUUjogS2F5xLF0bMSxIHRpcCBsaXN0ZXNpXG4gKiAgICAgICAgICBFTjogTGlzdCBvZiByZWdpc3RlcmVkIHR5cGVzXG4gKi9cbmV4cG9ydCBmdW5jdGlvbiBnZXRSZWdpc3RlcmVkRmllbGRUeXBlcygpOiBzdHJpbmdbXSB7XG4gICAgcmV0dXJuIE9iamVjdC5rZXlzKEZJRUxEX1JFR0lTVFJZKTtcbn0iXX0=

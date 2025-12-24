@@ -1,0 +1,14 @@
+/**
+ * @fileoverview
+ * TR: Zignal core interface'lerinin barrel export dosyası.
+ * Tüm temel arayüzler ve tipler buradan dışa aktarılır.
+ *
+ * EN: Barrel export file for Zignal core interfaces.
+ * All base interfaces and types are exported from here.
+ */
+export * from './field-config.interface';
+export * from './field-value.interface';
+export * from './field.interface';
+export * from './field-json-schema';
+export * from './import-result.interface';
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiaW5kZXguanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi8uLi9zcmMvbGliL2NvcmUvaW50ZXJmYWNlcy9pbmRleC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQTs7Ozs7OztHQU9HO0FBRUgsY0FBYywwQkFBMEIsQ0FBQztBQUN6QyxjQUFjLHlCQUF5QixDQUFDO0FBQ3hDLGNBQWMsbUJBQW1CLENBQUM7QUFDbEMsY0FBYyxxQkFBcUIsQ0FBQztBQUNwQyxjQUFjLDJCQUEyQixDQUFDIiwic291cmNlc0NvbnRlbnQiOlsiLyoqXG4gKiBAZmlsZW92ZXJ2aWV3XG4gKiBUUjogWmlnbmFsIGNvcmUgaW50ZXJmYWNlJ2xlcmluaW4gYmFycmVsIGV4cG9ydCBkb3N5YXPEsS5cbiAqIFTDvG0gdGVtZWwgYXJhecO8emxlciB2ZSB0aXBsZXIgYnVyYWRhbiBkxLHFn2EgYWt0YXLEsWzEsXIuXG4gKlxuICogRU46IEJhcnJlbCBleHBvcnQgZmlsZSBmb3IgWmlnbmFsIGNvcmUgaW50ZXJmYWNlcy5cbiAqIEFsbCBiYXNlIGludGVyZmFjZXMgYW5kIHR5cGVzIGFyZSBleHBvcnRlZCBmcm9tIGhlcmUuXG4gKi9cblxuZXhwb3J0ICogZnJvbSAnLi9maWVsZC1jb25maWcuaW50ZXJmYWNlJztcbmV4cG9ydCAqIGZyb20gJy4vZmllbGQtdmFsdWUuaW50ZXJmYWNlJztcbmV4cG9ydCAqIGZyb20gJy4vZmllbGQuaW50ZXJmYWNlJztcbmV4cG9ydCAqIGZyb20gJy4vZmllbGQtanNvbi1zY2hlbWEnO1xuZXhwb3J0ICogZnJvbSAnLi9pbXBvcnQtcmVzdWx0LmludGVyZmFjZSc7XG4iXX0=

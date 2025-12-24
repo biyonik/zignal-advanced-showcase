@@ -1,0 +1,459 @@
+import { Signal } from '@angular/core';
+import { z } from 'zod';
+import { FieldValue, IField } from "./interfaces";
+/**
+ * @fileoverview
+ * TR: Form durumu (state) yönetimi için temel sınıf ve interface'ler.
+ * Angular Signals kullanarak reaktif form state yönetimi sağlar.
+ *
+ * EN: Base class and interfaces for form state management.
+ * Provides reactive form state management using Angular Signals.
+ *
+ * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
+ * @see https://github.com/biyonik/zignal
+ */
+/**
+ * TR: Form veri yapısı için esnek constraint.
+ * Interface'lerin [key: string]: unknown gerektirmesini önler.
+ *
+ * EN: Flexible constraint for form data structure.
+ * Prevents interfaces from requiring [key: string]: unknown.
+ */
+export type FormDataType = Record<string, any>;
+/**
+ * TR: Form'un anlık durumunu (state) ve y�netim metodlarını barındıran aray�z.
+ * Angular Signals tabanlıdır; form dei_iklikleri anında ve performanslı _ekilde
+ * UI'a yansır (fine-grained reactivity).
+ *
+ * EN: Interface holding the form's instant state and management methods.
+ * Based on Angular Signals; form changes are reflected to UI instantly
+ * and performantly (fine-grained reactivity).
+ *
+ * @template T - TR: Form verisinin tipi / EN: Type of form data
+ *
+ * @example
+ * ```typescript
+ * interface LoginForm {
+ *   email: string;
+ *   password: string;
+ * }
+ *
+ * const form: FormState<LoginForm> = schema.createForm({
+ *   email: '',
+ *   password: ''
+ * });
+ *
+ * // Reaktif state okuma
+ * console.log(form.values());        // { email: '', password: '' }
+ * console.log(form.valid());         // false
+ *
+ * // Deer g�ncelleme
+ * form.setValue('email', 'test@example.com');
+ *
+ * // Submit �ncesi
+ * const isValid = await form.validateAll();
+ * if (isValid) {
+ *   const data = form.getValues();
+ *   // API'ye g�nder
+ * }
+ * ```
+ */
+export interface FormState<T extends FormDataType> {
+    /**
+     * TR: Her alan i�in reaktif state (FieldValue) tutan nesne haritası.
+     * Alan adına g�re eri_im salar.
+     *
+     * EN: Object map holding reactive state (FieldValue) for each field.
+     * Provides access by field name.
+     *
+     * @example
+     * ```typescript
+     * form.fields.email.value();      // Mevcut deer
+     * form.fields.email.error();      // Hata mesajı (null ise hata yok)
+     * form.fields.email.touched();    // Kullanıcı dokundu mu?
+     * form.fields.email.valid();      // Ge�erli mi?
+     * ```
+     */
+    fields: {
+        [K in keyof T]: FieldValue<T[K]>;
+    };
+    /**
+     * TR: T�m form deerlerini tek nesne olarak d�nd�ren computed signal.
+     * Herhangi bir alan dei_tiinde otomatik g�ncellenir.
+     *
+     * EN: Computed signal returning all form values as single object.
+     * Automatically updates when any field changes.
+     */
+    values: Signal<T>;
+    /**
+     * TR: Form'un ba_langı� deerlerini tutan signal.
+     * reset() �arıldıında bu deerlere d�n�l�r.
+     *
+     * EN: Signal holding initial values of the form.
+     * Form returns to these values when reset() is called.
+     */
+    initialValues: Signal<T>;
+    /**
+     * TR: Form'un genel ge�erlilik durumu.
+     * T�m alanlar ge�erliyse `true`, en az bir hata varsa `false`.
+     *
+     * EN: Overall validity status of the form.
+     * `true` if all fields valid, `false` if at least one error.
+     */
+    valid: Signal<boolean>;
+    /**
+     * TR: Alan bazlı hata mesajlarını i�eren signal.
+     *
+     * EN: Signal containing field-based error messages.
+     *
+     * @example { email: "Ge�ersiz format", password: null }
+     */
+    errors: Signal<Partial<Record<keyof T, string | null>>>;
+    /**
+     * TR: Form'un "kirli" olup olmadıı - ba_langı� deerinden farklı mı?
+     *
+     * EN: Whether form is "dirty" - different from initial values?
+     */
+    dirty: Signal<boolean>;
+    /**
+     * TR: Form'un "temiz" olup olmadıı - hi�bir alana dokunulmadı mı?
+     *
+     * EN: Whether form is "pristine" - no field has been touched?
+     */
+    pristine: Signal<boolean>;
+    /**
+     * TR: T�m alanları "dokunulmu_" olarak i_aretler.
+     * Submit �ncesi t�m hataları g�stermek i�in kullanılır.
+     *
+     * EN: Marks all fields as "touched".
+     * Used to show all errors before submit.
+     */
+    touchAll: () => void;
+    /**
+     * TR: Formu ba_langı� deerlerine sıfırlar.
+     * Yeni ba_langı� deerleri verilebilir.
+     *
+     * EN: Resets form to initial values.
+     * New initial values can be provided.
+     *
+     * @param newInitial - TR: Yeni ba_langı� deerleri (opsiyonel)
+     *                     EN: New initial values (optional)
+     */
+    reset: (newInitial?: Partial<T>) => void;
+    /**
+     * TR: Belirli bir alanın deerini g�nceller.
+     *
+     * EN: Updates value of specific field.
+     *
+     * @param name - TR: Alan adı / EN: Field name
+     * @param value - TR: Yeni deer / EN: New value
+     */
+    setValue: <K extends keyof T>(name: K, value: T[K]) => void;
+    /**
+     * TR: Birden fazla alan deerini tek seferde g�nceller.
+     *
+     * EN: Updates multiple field values at once.
+     *
+     * @param values - TR: G�ncellenecek deerler / EN: Values to update
+     */
+    patchValues: (values: Partial<T>) => void;
+    /**
+     * TR: Zod _emasından ge�irilmi_, type-safe form deerlerini d�nd�r�r.
+     *
+     * EN: Returns type-safe form values passed through Zod schema.
+     *
+     * @throws TR: Form ge�ersizse Zod hatası fırlatır
+     *         EN: Throws Zod error if form is invalid
+     */
+    getValues: () => T;
+    /**
+     * TR: Sadece dei_en (dirty) alanların deerlerini d�nd�r�r.
+     * Patch update API'leri i�in kullanı_lıdır.
+     *
+     * EN: Returns only values of changed (dirty) fields.
+     * Useful for patch update APIs.
+     */
+    getDirtyValues: () => Partial<T>;
+    /**
+     * TR: T�m alanları validate eder ve sonucu d�ner.
+     * Submit �ncesi �arılmalıdır.
+     *
+     * EN: Validates all fields and returns result.
+     * Should be called before submit.
+     *
+     * @returns TR: Form ge�erli ise true / EN: True if form is valid
+     */
+    validateAll: () => Promise<boolean>;
+    /**
+     * TR: Belirli bir alanı dirty olarak i_aretler.
+     *
+     * EN: Marks specific field as dirty.
+     *
+     * @param name - TR: Alan adı / EN: Field name
+     */
+    markDirty: (name: keyof T) => void;
+    /**
+     * TR: T�m alanları touched=false yapar.
+     *
+     * EN: Sets touched=false for all fields.
+     */
+    markPristine: () => void;
+    /**
+     * TR: Cross-field validation hataları.
+     * Alan bazlı değil, form genelinde validasyon hataları.
+     *
+     * EN: Cross-field validation errors.
+     * Form-wide validation errors, not field-specific.
+     *
+     * @example { passwordMatch: "Şifreler eşleşmiyor" }
+     */
+    crossErrors: Signal<Record<string, string | null>>;
+}
+/**
+ * TR: Cross-field validator tanımı.
+ * Birden fazla alanı kontrol eden validasyon kuralları.
+ *
+ * EN: Cross-field validator definition.
+ * Validation rules that check multiple fields.
+ */
+export interface CrossFieldValidator<T extends FormDataType> {
+    /**
+     * TR: Validator'ın benzersiz adı.
+     * EN: Unique name of the validator.
+     */
+    name: string;
+    /**
+     * TR: Bu validator'ın bağlı olduğu alanlar.
+     * EN: Fields this validator depends on.
+     */
+    fields: (keyof T)[];
+    /**
+     * TR: Validasyon fonksiyonu. Hata mesajı döner veya null (geçerli).
+     * EN: Validation function. Returns error message or null (valid).
+     */
+    validate: (values: T) => string | null;
+}
+/**
+ * TR: FormSchema için yapılandırma seçenekleri.
+ * EN: Configuration options for FormSchema.
+ */
+export interface FormSchemaOptions<T extends FormDataType> {
+    /**
+     * TR: Cross-field validator'lar.
+     * EN: Cross-field validators.
+     *
+     * @example
+     * ```typescript
+     * crossValidators: [
+     *   {
+     *     name: 'passwordMatch',
+     *     fields: ['password', 'confirmPassword'],
+     *     validate: (values) =>
+     *       values.password !== values.confirmPassword
+     *         ? 'Şifreler eşleşmiyor'
+     *         : null
+     *   }
+     * ]
+     * ```
+     */
+    crossValidators?: CrossFieldValidator<T>[];
+}
+/**
+ * TR: Form yapısını tanımlayan, y�neten ve �alı_ma zamanında in_a eden ana sınıf.
+ * Baımsız Field tanımlarını birle_tirir, merkezi Zod validasyon _eması olu_turur
+ * ve reaktif FormState ba_latır.
+ *
+ * EN: Main class that defines, manages, and builds form structure at runtime.
+ * Combines independent Field definitions, creates central Zod validation schema,
+ * and initializes reactive FormState.
+ *
+ * @template T - TR: Form'un veri yapısı / EN: Data structure of the form
+ *
+ * @example
+ * ```typescript
+ * // ı. Field'ları tanımla
+ * const emailField = new StringField('email', 'E-posta', {
+ *   required: true,
+ *   email: true
+ * });
+ *
+ * const passwordField = new StringField('password', '^ifre', {
+ *   required: true,
+ *   minLength: 8
+ * });
+ *
+ * // 2. Schema olu_tur
+ * const loginSchema = new FormSchema<LoginForm>([emailField, passwordField]);
+ *
+ * // 3. Form state olu_tur
+ * const form = loginSchema.createForm({ email: '', password: '' });
+ *
+ * // 4. Component'te kullan
+ * form.fields.email.value.set(inputValue);
+ * form.fields.email.touched.set(true);
+ *
+ * if (await form.validateAll()) {
+ *   const data = form.getValues();
+ *   // Submit
+ * }
+ * ```
+ */
+export declare class FormSchema<T extends FormDataType> {
+    private readonly fields;
+    private readonly options;
+    /**
+     * TR: Alan adı -> IField mapping i�in hızlı eri_im Map'i.
+     *
+     * EN: Quick access Map for field name -> IField mapping.
+     *
+     * @private
+     */
+    private readonly fieldMap;
+    /**
+     * TR: T�m alanların birle_ik Zod object _eması.
+     *
+     * EN: Combined Zod object schema of all fields.
+     *
+     * @private
+     */
+    private readonly zodSchema;
+    /**
+     * TR: Cross-field validator'lar.
+     * EN: Cross-field validators.
+     * @private
+     */
+    private readonly crossValidators;
+    /**
+     * TR: FormSchema constructor'ı.
+     *
+     * EN: FormSchema constructor.
+     *
+     * @param fields - TR: Formu olu_turacak alan listesi. Her alan IField interface'ini
+     *                 implemente etmelidir. Alan sırası UI'da korunur.
+     *                 EN: List of fields to create the form. Each field must implement
+     *                 IField interface. Field order is preserved in UI.
+     *
+     * @param options
+     * @example
+     * ```typescript
+     * const schema = new FormSchema([
+     *   new StringField('name', 'Ad'),
+     *   new NumberField('age', 'Ya_'),
+     *   new DateField('birthDate', 'Doum Tarihi')
+     * ]);
+     * ```
+     */
+    constructor(fields: IField<unknown>[], options?: FormSchemaOptions<T>);
+    /**
+     * TR: T�m alanların bireysel _emalarını birle_tirerek tek Zod Object _eması olu_turur.
+     *
+     * EN: Creates single Zod Object schema by combining individual schemas of all fields.
+     *
+     * @returns TR: Birle_ik Zod object _eması
+     *          EN: Combined Zod object schema
+     *
+     * @private
+     */
+    private buildZodSchema;
+    /**
+     * TR: Tanımlanan _emaya g�re yeni reaktif form state (FormState) olu_turur.
+     * Her �arıda baımsız yeni bir state instance'ı d�ner.
+     *
+     * EN: Creates new reactive form state (FormState) based on defined schema.
+     * Returns independent new state instance on each call.
+     *
+     * @param initial - TR: Form'un ba_langı� deerleri. Belirtilmeyen alanlar null olur.
+     *                  EN: Initial values of the form. Unspecified fields become null.
+     *
+     * @returns TR: Y�netilebilir reaktif form state nesnesi
+     *          EN: Manageable reactive form state object
+     *
+     * @example
+     * ```typescript
+     * // Bo_ form
+     * const emptyForm = schema.createForm();
+     *
+     * // Ba_langı� deerleri ile
+     * const filledForm = schema.createForm({
+     *   email: 'user@example.com',
+     *   name: 'John Doe'
+     * });
+     *
+     * // Edit formu (API'den gelen veri ile)
+     * const editForm = schema.createForm(existingData);
+     * ```
+     */
+    createForm(initial?: Partial<T>): FormState<T>;
+    /**
+     * TR: 0sme g�re alan (Field) tanımını d�nd�r�r.
+     *
+     * EN: Returns field definition by name.
+     *
+     * @param name - TR: Alan adı / EN: Field name
+     * @returns TR: Field veya undefined / EN: Field or undefined
+     *
+     * @example
+     * ```typescript
+     * const emailField = schema.getField('email');
+     * if (emailField) {
+     *   console.log(emailField.label); // "E-posta"
+     * }
+     * ```
+     */
+    getField(name: string): IField<unknown> | undefined;
+    /**
+     * TR: T�m alan listesini d�nd�r�r.
+     *
+     * EN: Returns list of all fields.
+     *
+     * @returns TR: Field dizisi / EN: Array of fields
+     */
+    getFields(): IField<unknown>[];
+    /**
+     * TR: T�m alan etiketlerini d�nd�r�r.
+     * CSV/Excel export ba_lıkları i�in kullanı_lıdır.
+     *
+     * EN: Returns all field labels.
+     * Useful for CSV/Excel export headers.
+     *
+     * @returns TR: Etiket dizisi / EN: Array of labels
+     */
+    getLabels(): string[];
+    /**
+     * TR: T�m alan adlarını d�nd�r�r.
+     *
+     * EN: Returns all field names.
+     *
+     * @returns TR: Alan adı dizisi / EN: Array of field names
+     */
+    getNames(): string[];
+    /**
+     * TR: Birle_ik Zod _emasını d�nd�r�r.
+     * 0leri seviye validasyon veya tip �ıkarımı i�in kullanılabilir.
+     *
+     * EN: Returns combined Zod schema.
+     * Can be used for advanced validation or type inference.
+     *
+     * @returns TR: Zod object _eması / EN: Zod object schema
+     */
+    getZodSchema(): z.ZodObject<z.ZodRawShape>;
+}
+/**
+ * TR: FormSchema olu_turmak i�in kısa yol fonksiyonu.
+ *
+ * EN: Shortcut function to create FormSchema.
+ *
+ * @param fields - TR: Alan listesi / EN: List of fields
+ * @returns TR: FormSchema instance / EN: FormSchema instance
+ *
+ * @example
+ * ```typescript
+ * const schema = createFormSchema([
+ *   new StringField('email', 'E-posta', { required: true, email: true }),
+ *   new StringField('password', '^ifre', { required: true, minLength: 8 })
+ * ]);
+ *
+ * const form = schema.createForm();
+ * ```
+ */
+export declare function createFormSchema<T extends FormDataType>(fields: IField<unknown>[]): FormSchema<T>;

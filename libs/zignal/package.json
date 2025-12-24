@@ -1,0 +1,75 @@
+{
+  "name": "@biyonik/zignal",
+  "version": "0.1.1",
+  "description": "Signal-first, schema-driven form library for Angular 17+. Powered by Zod validation.",
+  "keywords": [
+    "angular",
+    "signals",
+    "forms",
+    "form-builder",
+    "schema-driven",
+    "zod",
+    "validation",
+    "reactive-forms",
+    "material",
+    "typescript",
+    "zoneless"
+  ],
+  "author": {
+    "name": "Ahmet ALTUN",
+    "email": "ahmet.altun60@gmail.com",
+    "url": "https://github.com/biyonik"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/biyonik/zignal.git"
+  },
+  "bugs": {
+    "url": "https://github.com/biyonik/zignal/issues"
+  },
+  "homepage": "https://github.com/biyonik/zignal#readme",
+  "peerDependencies": {
+    "@angular/common": "^17.0.0 || ^18.0.0 || ^19.0.0",
+    "@angular/core": "^17.0.0 || ^18.0.0 || ^19.0.0",
+    "@angular/forms": "^17.0.0 || ^18.0.0 || ^19.0.0",
+    "zod": "^3.22.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/material": {
+      "optional": true
+    },
+    "@angular/cdk": {
+      "optional": true
+    },
+    "ts-node": {
+      "optional": true
+    }
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "module": "fesm2022/biyonik-zignal.mjs",
+  "typings": "index.d.ts",
+  "exports": {
+    "./package.json": {
+      "default": "./package.json"
+    },
+    ".": {
+      "types": "./index.d.ts",
+      "esm2022": "./esm2022/biyonik-zignal.mjs",
+      "esm": "./esm2022/biyonik-zignal.mjs",
+      "default": "./fesm2022/biyonik-zignal.mjs"
+    },
+    "./src/lib/ui/adapters/material": {
+      "types": "./src/lib/ui/adapters/material/index.d.ts",
+      "esm2022": "./esm2022/src/lib/ui/adapters/material/biyonik-zignal-src-lib-ui-adapters-material.mjs",
+      "esm": "./esm2022/src/lib/ui/adapters/material/biyonik-zignal-src-lib-ui-adapters-material.mjs",
+      "default": "./fesm2022/biyonik-zignal-src-lib-ui-adapters-material.mjs"
+    }
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  }
+}

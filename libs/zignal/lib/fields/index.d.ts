@@ -1,0 +1,25 @@
+/**
+ * @fileoverview
+ * TR: Zignal field implementasyonlarının barrel export dosyası.
+ * Tüm field sınıfları ve ilgili interface'ler buradan dışa aktarılır.
+ *
+ * EN: Barrel export file for Zignal field implementations.
+ * All field classes and related interfaces are exported from here.
+ */
+export * from './base.field';
+export * from './string.field';
+export * from './number.field';
+export * from './boolean.field';
+export * from './date.field';
+export * from './select.field';
+export * from './textarea.field';
+export * from './multiselect.field';
+export * from './json.field';
+export * from './array.field';
+export * from './color.field';
+export * from './file.field';
+export * from './group.field';
+export * from './password.field';
+export * from './email.field';
+export * from './url.field';
+export * from './phone.field';

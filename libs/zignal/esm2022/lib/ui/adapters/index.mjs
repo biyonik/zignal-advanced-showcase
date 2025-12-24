@@ -1,0 +1,16 @@
+/**
+ * @fileoverview
+ * TR: UI adaptör sistemi barrel export dosyası.
+ * EN: UI adapter system barrel export file.
+ */
+// Interfaces
+export * from './ui-adapter.interface';
+// Base
+export * from './base-adapter';
+// Adapters
+export * from './native-adapter';
+export * from './material-adapter';
+export * from './primeng-adapter';
+// Registry & DI
+export * from './adapter-registry';
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiaW5kZXguanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi8uLi9zcmMvbGliL3VpL2FkYXB0ZXJzL2luZGV4LnRzIl0sIm5hbWVzIjpbXSwibWFwcGluZ3MiOiJBQUFBOzs7O0dBSUc7QUFFSCxhQUFhO0FBQ2IsY0FBYyx3QkFBd0IsQ0FBQztBQUV2QyxPQUFPO0FBQ1AsY0FBYyxnQkFBZ0IsQ0FBQztBQUUvQixXQUFXO0FBQ1gsY0FBYyxrQkFBa0IsQ0FBQztBQUNqQyxjQUFjLG9CQUFvQixDQUFDO0FBQ25DLGNBQWMsbUJBQW1CLENBQUM7QUFFbEMsZ0JBQWdCO0FBQ2hCLGNBQWMsb0JBQW9CLENBQUMiLCJzb3VyY2VzQ29udGVudCI6WyIvKipcbiAqIEBmaWxlb3ZlcnZpZXdcbiAqIFRSOiBVSSBhZGFwdMO2ciBzaXN0ZW1pIGJhcnJlbCBleHBvcnQgZG9zeWFzxLEuXG4gKiBFTjogVUkgYWRhcHRlciBzeXN0ZW0gYmFycmVsIGV4cG9ydCBmaWxlLlxuICovXG5cbi8vIEludGVyZmFjZXNcbmV4cG9ydCAqIGZyb20gJy4vdWktYWRhcHRlci5pbnRlcmZhY2UnO1xuXG4vLyBCYXNlXG5leHBvcnQgKiBmcm9tICcuL2Jhc2UtYWRhcHRlcic7XG5cbi8vIEFkYXB0ZXJzXG5leHBvcnQgKiBmcm9tICcuL25hdGl2ZS1hZGFwdGVyJztcbmV4cG9ydCAqIGZyb20gJy4vbWF0ZXJpYWwtYWRhcHRlcic7XG5leHBvcnQgKiBmcm9tICcuL3ByaW1lbmctYWRhcHRlcic7XG5cbi8vIFJlZ2lzdHJ5ICYgRElcbmV4cG9ydCAqIGZyb20gJy4vYWRhcHRlci1yZWdpc3RyeSc7XG4iXX0=

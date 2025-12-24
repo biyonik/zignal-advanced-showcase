@@ -1,0 +1,25 @@
+/**
+ * @fileoverview
+ * TR: Zignal core modülünün barrel export dosyası.
+ * Temel interface'ler, registry ve factory buradan dışa aktarılır.
+ *
+ * EN: Barrel export file for Zignal core module.
+ * Base interfaces, registry, and factory are exported from here.
+ */
+// Interfaces
+export * from './interfaces';
+// Registry
+export * from './registry';
+// Factory
+export * from './factory';
+// Form State
+export * from './form-state';
+// Field Dependencies (Conditional Fields)
+export * from './field-dependency';
+// Form Persistence (localStorage/sessionStorage)
+export * from './form-persistence';
+// Async Validation
+export * from './async-validator';
+// i18n
+export * from './i18n';
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiaW5kZXguanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyIuLi8uLi8uLi8uLi9zcmMvbGliL2NvcmUvaW5kZXgudHMiXSwibmFtZXMiOltdLCJtYXBwaW5ncyI6IkFBQUE7Ozs7Ozs7R0FPRztBQUVILGFBQWE7QUFDYixjQUFjLGNBQWMsQ0FBQztBQUU3QixXQUFXO0FBQ1gsY0FBYyxZQUFZLENBQUM7QUFFM0IsVUFBVTtBQUNWLGNBQWMsV0FBVyxDQUFDO0FBRTFCLGFBQWE7QUFDYixjQUFjLGNBQWMsQ0FBQztBQUU3QiwwQ0FBMEM7QUFDMUMsY0FBYyxvQkFBb0IsQ0FBQztBQUVuQyxpREFBaUQ7QUFDakQsY0FBYyxvQkFBb0IsQ0FBQztBQUVuQyxtQkFBbUI7QUFDbkIsY0FBYyxtQkFBbUIsQ0FBQztBQUVsQyxPQUFPO0FBQ1AsY0FBYyxRQUFRLENBQUMiLCJzb3VyY2VzQ29udGVudCI6WyIvKipcbiAqIEBmaWxlb3ZlcnZpZXdcbiAqIFRSOiBaaWduYWwgY29yZSBtb2TDvGzDvG7DvG4gYmFycmVsIGV4cG9ydCBkb3N5YXPEsS5cbiAqIFRlbWVsIGludGVyZmFjZSdsZXIsIHJlZ2lzdHJ5IHZlIGZhY3RvcnkgYnVyYWRhbiBkxLHFn2EgYWt0YXLEsWzEsXIuXG4gKlxuICogRU46IEJhcnJlbCBleHBvcnQgZmlsZSBmb3IgWmlnbmFsIGNvcmUgbW9kdWxlLlxuICogQmFzZSBpbnRlcmZhY2VzLCByZWdpc3RyeSwgYW5kIGZhY3RvcnkgYXJlIGV4cG9ydGVkIGZyb20gaGVyZS5cbiAqL1xuXG4vLyBJbnRlcmZhY2VzXG5leHBvcnQgKiBmcm9tICcuL2ludGVyZmFjZXMnO1xuXG4vLyBSZWdpc3RyeVxuZXhwb3J0ICogZnJvbSAnLi9yZWdpc3RyeSc7XG5cbi8vIEZhY3RvcnlcbmV4cG9ydCAqIGZyb20gJy4vZmFjdG9yeSc7XG5cbi8vIEZvcm0gU3RhdGVcbmV4cG9ydCAqIGZyb20gJy4vZm9ybS1zdGF0ZSc7XG5cbi8vIEZpZWxkIERlcGVuZGVuY2llcyAoQ29uZGl0aW9uYWwgRmllbGRzKVxuZXhwb3J0ICogZnJvbSAnLi9maWVsZC1kZXBlbmRlbmN5JztcblxuLy8gRm9ybSBQZXJzaXN0ZW5jZSAobG9jYWxTdG9yYWdlL3Nlc3Npb25TdG9yYWdlKVxuZXhwb3J0ICogZnJvbSAnLi9mb3JtLXBlcnNpc3RlbmNlJztcblxuLy8gQXN5bmMgVmFsaWRhdGlvblxuZXhwb3J0ICogZnJvbSAnLi9hc3luYy12YWxpZGF0b3InO1xuXG4vLyBpMThuXG5leHBvcnQgKiBmcm9tICcuL2kxOG4nOyJdfQ==
