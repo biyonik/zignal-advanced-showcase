@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import * as i0 from '@angular/core';
-import { signal, computed, Injectable, effect, inject, ElementRef, Renderer2, Input, Directive, EventEmitter, Output, ChangeDetectionStrategy, Component, input, forwardRef, InjectionToken } from '@angular/core';
-import { NG_VALUE_ACCESSOR, NG_VALIDATORS, FormControl, FormGroup } from '@angular/forms';
-import { CommonModule } from '@angular/common';
+import { signal, computed, Injectable, effect, inject, ElementRef, Renderer2, DestroyRef, input, Directive, EventEmitter, Output, Input, ChangeDetectionStrategy, Component, forwardRef, output, InjectionToken } from '@angular/core';
+import * as i1 from '@angular/forms';
+import { NG_VALUE_ACCESSOR, NG_VALIDATORS, FormControl, FormGroup, FormsModule } from '@angular/forms';
+import * as i1$1 from '@angular/cdk/drag-drop';
+import { DragDropModule } from '@angular/cdk/drag-drop';
+import { NgStyle } from '@angular/common';
 
 /**
  * @fileoverview
@@ -202,8 +205,15 @@ class BaseField {
          */
         const validationResult = computed(() => {
             const zodResult = this.schema().safeParse(value());
+            const zodIssues = zodResult.error?.issues ?? [];
             if (!zodResult.success) {
-                return { success: false, error: zodResult.error.errors[0]?.message ?? 'Geçersiz değer' };
+                // return { success: false, error: zodResult.error.errors[0]?.message ?? 'Geçersiz değer' };
+                for (const issue of zodIssues) {
+                    if (issue.message) {
+                        return { success: false, error: issue.message };
+                    }
+                }
+                return { success: false, error: 'Geçersiz değer' };
             }
             // Custom validator check
             if (this.config.customValidator) {
@@ -579,6 +589,9 @@ class StringField extends BaseField {
      */
     schema() {
         let base = z.string();
+        if (this.config.required) {
+            base = base.min(1, t('required'));
+        }
         // TR: Minimum karakter kontrolü
         // EN: Minimum character check
         if (this.config.minLength !== undefined) {
@@ -604,7 +617,8 @@ class StringField extends BaseField {
         if (this.config.pattern) {
             base = base.regex(this.config.pattern, this.config.patternMessage ?? t('string.pattern'));
         }
-        return this.applyRequired(base);
+        const processed = z.preprocess((val) => val === null ? '' : val, base);
+        return this.applyRequired(processed);
     }
     /**
      * TR: Boş string'leri de handle ederek değeri sunar.
@@ -1541,6 +1555,9 @@ class PasswordField extends BaseField {
         const specialChars = this.config.specialChars ?? this.DEFAULT_SPECIAL_CHARS;
         const escapedSpecialChars = specialChars.replace(/[-.*+?^${}()|[\]\\]/g, '\\$&');
         let base = z.string().min(minLen, t('password.min', { min: minLen }));
+        if (this.config.required) {
+            base = base.min(1, t('required'));
+        }
         if (this.config.maxLength !== undefined) {
             base = base.max(this.config.maxLength, t('password.max', { max: this.config.maxLength }));
         }
@@ -1556,7 +1573,8 @@ class PasswordField extends BaseField {
         if (this.config.requireSpecial) {
             base = base.regex(new RegExp(`[${escapedSpecialChars}]`), t('password.special'));
         }
-        return this.applyRequired(base);
+        const processed = z.preprocess((val) => val === null ? '' : val, base);
+        return this.applyRequired(processed);
     }
     /**
      * TR: Şifreyi maskeli olarak gösterir.
@@ -1681,6 +1699,9 @@ class EmailField extends BaseField {
      */
     schema() {
         let base = z.string().email(t('string.email'));
+        if (this.config.required) {
+            base = base.refine((email) => email.trim().length > 0, { message: t('required') });
+        }
         // TR: Domain kontrolü
         // EN: Domain check
         if (this.config.allowedDomains?.length) {
@@ -1705,7 +1726,8 @@ class EmailField extends BaseField {
                 return domain ? !DISPOSABLE_DOMAINS.includes(domain.toLowerCase()) : true;
             }, { message: t('email.blockDisposable') });
         }
-        return this.applyRequired(base);
+        const processed = z.preprocess((val) => val === null ? '' : val, base);
+        return this.applyRequired(processed);
     }
     /**
      * TR: E-posta adresinden domain'i çıkarır.
@@ -7045,228 +7067,114 @@ const TRValidators = {
  */
 
 /**
- * @fileoverview
  * TR: Herhangi bir input elementine Zignal field bağlayan directive.
- * ControlValueAccessor implementasyonu ile Angular Forms entegrasyonu sağlar.
- * Field'ın Zod validasyonunu Angular validator olarak kullanır.
- *
- * EN: Directive that binds a Zignal field to any input element.
- * Provides Angular Forms integration with ControlValueAccessor implementation.
- * Uses the field's Zod validation as an Angular validator.
- *
- * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
- * @see https://github.com/biyonik/zignal
- */
-/**
- * TR: Zignal field'ını herhangi bir input elementine bağlayan directive.
- *
- * Bu directive şunları sağlar:
- * - Angular Reactive Forms ile tam entegrasyon
- * - Zod validasyonunun Angular validator olarak kullanımı
- * - Field config'den otomatik attribute'lar (placeholder, required, disabled)
- * - Signal-based reaktif state yönetimi
- *
- * EN: Directive that binds a Zignal field to any input element.
- *
- * This directive provides:
- * - Full integration with Angular Reactive Forms
- * - Use of Zod validation as Angular validator
- * - Automatic attributes from field config (placeholder, required, disabled)
- * - Signal-based reactive state management
- *
- * @example
- * ```html
- * <!-- Basit kullanım -->
- * <input zgField [field]="emailField" formControlName="email" />
- *
- * <!-- Tüm özelliklerle -->
- * <input
- *   zgField
- *   [field]="emailField"
- *   formControlName="email"
- *   [showErrors]="true"
- * />
- * ```
+ * Signal-first yaklaşım ile Angular Forms entegrasyonu.
  */
 class ZgFieldDirective {
     el = inject(ElementRef);
     renderer = inject(Renderer2);
+    destroyRef = inject(DestroyRef);
     /**
-     * TR: Bağlanacak Zignal field instance'ı.
-   *
-   * EN: Zignal field instance to bind.
-   */
-    field;
+     * TR: Bağlanacak Zignal field.
+     */
+    field = input.required({ alias: 'zgField' });
     /**
      * TR: Field state'i. Opsiyonel - verilmezse otomatik oluşturulur.
-     *
-     * EN: Field state. Optional - created automatically if not provided.
      */
-    fieldState;
-    /**
-     * TR: Hata mesajlarını otomatik göster.
-     *
-     * EN: Automatically show error messages.
-     */
-    showErrors = false;
+    fieldState = input();
     onChange = () => { };
     onTouched = () => { };
     internalState;
+    effectRef;
     /**
      * TR: Aktif field state'ini döner.
-     *
-     * EN: Returns active field state.
      */
     get state() {
-        return this.fieldState ?? this.internalState;
+        return this.fieldState() ?? this.internalState;
     }
     ngOnInit() {
-        // TR: State yoksa oluştur
-        // EN: Create state if not provided
-        if (!this.fieldState) {
-            this.internalState = this.field.createValue();
+        // State yoksa oluştur
+        if (!this.fieldState()) {
+            this.internalState = this.field().createValue();
         }
         this.applyFieldAttributes();
         this.setupValueSync();
     }
     ngOnDestroy() {
-        // TR: Cleanup effect tarafından otomatik yapılır
-        // EN: Cleanup is done automatically by effect
+        // this.effectRef?.destroy();
+        this.destroyRef.onDestroy(() => this.effectRef?.destroy());
     }
-    // ===========================================================================
-    // TR: ControlValueAccessor Implementation
-    // EN: ControlValueAccessor Implementation
-    // ===========================================================================
-    /**
-     * TR: Angular Forms'tan gelen değeri field state'e yazar.
-     *
-     * EN: Writes value from Angular Forms to field state.
-     */
+    // ControlValueAccessor
     writeValue(value) {
         if (this.state) {
             this.state.value.set(value);
         }
         this.updateElementValue(value);
     }
-    /**
-     * TR: Değer değişikliği callback'ini kaydeder.
-     *
-     * EN: Registers value change callback.
-     */
     registerOnChange(fn) {
         this.onChange = fn;
     }
-    /**
-     * TR: Touched callback'ini kaydeder.
-     *
-     * EN: Registers touched callback.
-     */
     registerOnTouched(fn) {
         this.onTouched = fn;
     }
-    /**
-     * TR: Disabled durumunu ayarlar.
-     *
-     * EN: Sets disabled state.
-     */
     setDisabledState(isDisabled) {
         this.renderer.setProperty(this.el.nativeElement, 'disabled', isDisabled);
     }
-    // ===========================================================================
-    // TR: Validator Implementation
-    // EN: Validator Implementation
-    // ===========================================================================
-    /**
-     * TR: Zod schema'yı Angular validator olarak çalıştırır.
-     *
-     * EN: Runs Zod schema as Angular validator.
-     */
+    // Validator
     validate(control) {
-        if (!this.field)
+        const f = this.field();
+        if (!f)
             return null;
-        const result = this.field.schema().safeParse(control.value);
-        if (result.success) {
+        const result = f.schema().safeParse(control.value);
+        if (result.success)
             return null;
-        }
-        // TR: Zod hatalarını Angular ValidationErrors formatına çevir
-        // EN: Convert Zod errors to Angular ValidationErrors format
         const errors = {};
         for (const error of result.error.errors) {
-            const key = error.code || 'zodError';
-            errors[key] = {
+            errors[error.code || 'zodError'] = {
                 message: error.message,
                 path: error.path,
             };
         }
         return errors;
     }
-    // ===========================================================================
-    // TR: Private Methods
-    // EN: Private Methods
-    // ===========================================================================
-    /**
-     * TR: Field config'den HTML attribute'larını uygular.
-     *
-     * EN: Applies HTML attributes from field config.
-     */
     applyFieldAttributes() {
         const el = this.el.nativeElement;
-        const config = this.field.config;
-        // Placeholder
+        const config = this.field().config;
         if (config.placeholder) {
             this.renderer.setAttribute(el, 'placeholder', config.placeholder);
         }
-        // Required
         if (config.required) {
             this.renderer.setAttribute(el, 'required', '');
         }
-        // Disabled
         if (config.disabled) {
             this.renderer.setProperty(el, 'disabled', true);
         }
-        // Readonly
         if (config.readonly) {
             this.renderer.setAttribute(el, 'readonly', '');
         }
-        // Aria-label
-        this.renderer.setAttribute(el, 'aria-label', this.field.label);
+        this.renderer.setAttribute(el, 'aria-label', this.field().label);
     }
-    /**
-     * TR: Input event'lerini dinleyerek value sync sağlar.
-     *
-     * EN: Sets up value sync by listening to input events.
-     */
     setupValueSync() {
         const el = this.el.nativeElement;
-        // TR: Input event - değer değiştiğinde
-        // EN: Input event - when value changes
+        // Input event
         this.renderer.listen(el, 'input', (event) => {
-            const target = event.target;
-            const value = this.parseInputValue(target);
+            const value = this.parseInputValue(event.target);
             this.state.value.set(value);
             this.onChange(value);
         });
-        // TR: Blur event - touched olduğunda
-        // EN: Blur event - when touched
+        // Blur event
         this.renderer.listen(el, 'blur', () => {
             this.state.touched.set(true);
             this.onTouched();
         });
-        // TR: State değişikliklerini izle (effect ile)
-        // EN: Watch state changes (with effect)
-        effect(() => {
+        // State → Element sync (effect)
+        this.effectRef = effect(() => {
             const value = this.state.value();
             this.updateElementValue(value);
-        }, { allowSignalWrites: true });
+        });
     }
-    /**
-     * TR: Input değerini tipine göre parse eder.
-     *
-     * EN: Parses input value according to its type.
-     */
     parseInputValue(target) {
-        const type = target.type;
-        switch (type) {
+        switch (target.type) {
             case 'number':
             case 'range':
                 return target.valueAsNumber;
@@ -7279,11 +7187,6 @@ class ZgFieldDirective {
                 return target.value;
         }
     }
-    /**
-     * TR: Element değerini günceller.
-     *
-     * EN: Updates element value.
-     */
     updateElementValue(value) {
         const el = this.el.nativeElement;
         const type = el.type;
@@ -7298,7 +7201,7 @@ class ZgFieldDirective {
         }
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgFieldDirective, deps: [], target: i0.ɵɵFactoryTarget.Directive });
-    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", version: "17.3.12", type: ZgFieldDirective, isStandalone: true, selector: "[zgField]", inputs: { field: "field", fieldState: "fieldState", showErrors: "showErrors" }, providers: [
+    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.1.0", version: "17.3.12", type: ZgFieldDirective, isStandalone: true, selector: "[zgField]", inputs: { field: { classPropertyName: "field", publicName: "zgField", isSignal: true, isRequired: true, transformFunction: null }, fieldState: { classPropertyName: "fieldState", publicName: "fieldState", isSignal: true, isRequired: false, transformFunction: null } }, providers: [
             {
                 provide: NG_VALUE_ACCESSOR,
                 useExisting: ZgFieldDirective,
@@ -7329,33 +7232,10 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
                         },
                     ],
                 }]
-        }], propDecorators: { field: [{
-                type: Input,
-                args: [{ required: true }]
-            }], fieldState: [{
-                type: Input
-            }], showErrors: [{
-                type: Input
-            }] } });
+        }] });
 
 /**
- * @fileoverview
- * TR: FormSchema'dan otomatik Angular FormGroup oluşturan directive.
- * Zod validasyonlarını Angular validators'a dönüştürür.
- *
- * EN: Directive that automatically creates Angular FormGroup from FormSchema.
- * Converts Zod validations to Angular validators.
- *
- * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
- * @see https://github.com/biyonik/zignal
- */
-/**
  * TR: Zod schema'yı Angular validator fonksiyonuna dönüştürür.
- *
- * EN: Converts Zod schema to Angular validator function.
- *
- * @param field - TR: Zignal field / EN: Zignal field
- * @returns TR: Angular validator fonksiyonu / EN: Angular validator function
  */
 function zodValidator(field) {
     return (control) => {
@@ -7377,23 +7257,7 @@ function zodValidator(field) {
     };
 }
 /**
- * TR: FormSchema'dan Angular FormGroup oluşturan yardımcı fonksiyon.
- *
- * EN: Helper function to create Angular FormGroup from FormSchema.
- *
- * @param schema - TR: Zignal FormSchema / EN: Zignal FormSchema
- * @param initialValues - TR: Başlangıç değerleri / EN: Initial values
- * @returns TR: Angular FormGroup / EN: Angular FormGroup
- *
- * @example
- * ```typescript
- * const userSchema = new FormSchema<UserForm>([
- *   new StringField('email', 'E-posta', { required: true, email: true }),
- *   new NumberField('age', 'Yaş', { min: 18 })
- * ]);
- *
- * const form = createFormGroup(userSchema, { email: '', age: null });
- * ```
+ * TR: FormSchema'dan Angular FormGroup oluşturur.
  */
 function createFormGroup(schema, initialValues) {
     const controls = {};
@@ -7407,140 +7271,165 @@ function createFormGroup(schema, initialValues) {
     return new FormGroup(controls);
 }
 /**
- * TR: FormGroup'u FormSchema ile senkronize tutan directive.
- *
- * EN: Directive that keeps FormGroup synchronized with FormSchema.
+ * TR: FormSchema ile çalışan ve senkronizasyon sağlayan directive.
  *
  * @example
  * ```html
- * <form [zgForm]="userSchema" (formReady)="onFormReady($event)">
- *   <input formControlName="email" />
- *   <input formControlName="age" type="number" />
- *   <button type="submit">Kaydet</button>
- * </form>
+ * <!-- Zignal-first (önerilen) -->
+ * <form [zgForm]="schema" [formState]="formState" (zgSubmit)="onSubmit($event)">
+ *
+ * <!-- Angular Forms ile birlikte -->
+ * <form [zgForm]="schema" [formGroup]="myFormGroup" syncMode="bidirectional">
  * ```
  */
 class ZgFormDirective {
+    destroyRef = inject(DestroyRef);
     /**
      * TR: Bağlanacak FormSchema.
-   *
-   * EN: FormSchema to bind.
-   */
+     */
     schema;
     /**
+     * TR: Zignal FormState (dışarıdan verilebilir veya otomatik oluşturulur).
+     */
+    formState;
+    /**
+     * TR: Angular FormGroup (opsiyonel - Angular Forms entegrasyonu için).
+     */
+    formGroup;
+    /**
      * TR: Başlangıç değerleri.
-     *
-     * EN: Initial values.
      */
     initialValues;
     /**
+     * TR: Senkronizasyon modu.
+     * - 'zignal': Zignal → Angular (tek yön)
+     * - 'angular': Angular → Zignal (tek yön)
+     * - 'bidirectional': İki yönlü
+     */
+    syncMode = 'zignal';
+    /**
+     * TR: FormState hazır olduğunda emit edilir.
+     */
+    stateReady = new EventEmitter();
+    /**
      * TR: FormGroup hazır olduğunda emit edilir.
-     *
-     * EN: Emitted when FormGroup is ready.
      */
     formReady = new EventEmitter();
     /**
      * TR: Form submit edildiğinde emit edilir (valid ise).
-     *
-     * EN: Emitted when form is submitted (if valid).
      */
-    formSubmit = new EventEmitter();
-    /**
-     * TR: Oluşturulan FormGroup.
-     *
-     * EN: Created FormGroup.
-     */
-    formGroup;
-    /**
-     * TR: Zignal FormState.
-     *
-     * EN: Zignal FormState.
-     */
-    formState;
+    zgSubmit = new EventEmitter();
+    syncEffectCleanup;
     ngOnInit() {
-        this.initializeForm();
+        this.initializeStates();
+        this.setupSync();
     }
-    /**
-     * TR: Form'u initialize eder.
-     *
-     * EN: Initializes the form.
-     */
-    initializeForm() {
-        // TR: Angular FormGroup oluştur
-        // EN: Create Angular FormGroup
-        this.formGroup = createFormGroup(this.schema, this.initialValues);
-        // TR: Zignal FormState oluştur
-        // EN: Create Zignal FormState
-        this.formState = this.schema.createForm(this.initialValues);
-        // TR: FormGroup'u emit et
-        // EN: Emit FormGroup
-        this.formReady.emit(this.formGroup);
+    ngOnDestroy() {
+        this.syncEffectCleanup?.();
+    }
+    initializeStates() {
+        // Zignal FormState yoksa oluştur
+        if (!this.formState) {
+            this.formState = this.schema.createForm(this.initialValues);
+        }
+        this.stateReady.emit(this.formState);
+        // Angular FormGroup yoksa ve gerekiyorsa oluştur
+        if (!this.formGroup && this.syncMode !== 'zignal') {
+            this.formGroup = createFormGroup(this.schema, this.initialValues);
+        }
+        if (this.formGroup) {
+            this.formReady.emit(this.formGroup);
+        }
+    }
+    setupSync() {
+        if (!this.formGroup || this.syncMode === 'zignal') {
+            return; // Sync gerekmiyor
+        }
+        // Zignal → Angular sync
+        // @ts-ignore
+        if (this.syncMode === 'zignal' || this.syncMode === 'bidirectional') {
+            const effectRef = effect(() => {
+                if (!this.formState || !this.formGroup)
+                    return;
+                const values = this.formState.values();
+                Object.entries(values).forEach(([key, value]) => {
+                    const control = this.formGroup.get(key);
+                    if (control && control.value !== value) {
+                        control.setValue(value, { emitEvent: false });
+                    }
+                });
+            });
+            this.destroyRef.onDestroy(() => effectRef.destroy());
+        }
+        // Angular → Zignal sync
+        if (this.syncMode === 'angular' || this.syncMode === 'bidirectional') {
+            const subscription = this.formGroup.valueChanges.subscribe(values => {
+                if (!this.formState)
+                    return;
+                Object.entries(values).forEach(([key, value]) => {
+                    const fieldValue = this.formState.fields[key];
+                    if (fieldValue && fieldValue.value() !== value) {
+                        fieldValue.value.set(value);
+                    }
+                });
+            });
+            this.destroyRef.onDestroy(() => subscription.unsubscribe());
+        }
     }
     /**
      * TR: Form'u submit eder.
-     *
-     * EN: Submits the form.
      */
-    submit() {
-        if (this.formGroup.valid) {
-            this.formSubmit.emit(this.formGroup.value);
-        }
-        else {
-            this.markAllAsTouched();
+    async submit() {
+        if (!this.formState)
+            return;
+        const isValid = await this.formState.validateAll();
+        if (isValid) {
+            try {
+                const values = this.formState.getValues();
+                this.zgSubmit.emit(values);
+            }
+            catch (error) {
+                console.error('Form validation failed:', error);
+            }
         }
     }
     /**
      * TR: Tüm alanları touched olarak işaretler.
-     *
-     * EN: Marks all fields as touched.
      */
-    markAllAsTouched() {
-        Object.values(this.formGroup.controls).forEach((control) => {
-            control.markAsTouched();
-        });
+    touchAll() {
+        this.formState?.touchAll();
+        if (this.formGroup) {
+            Object.values(this.formGroup.controls).forEach(control => {
+                control.markAsTouched();
+            });
+        }
     }
     /**
      * TR: Form'u sıfırlar.
-     *
-     * EN: Resets the form.
      */
     reset(values) {
-        this.formGroup.reset(values ?? this.initialValues);
-    }
-    /**
-     * TR: Belirli bir alanın hata mesajını döner.
-     *
-     * EN: Returns error message for a specific field.
-     */
-    getErrorMessage(fieldName) {
-        const control = this.formGroup.get(fieldName);
-        if (!control || !control.errors || !control.touched) {
-            return null;
-        }
-        const firstError = Object.values(control.errors)[0];
-        if (typeof firstError === 'object' && 'message' in firstError) {
-            return firstError.message;
-        }
-        return 'Geçersiz değer';
+        this.formState?.reset(values);
+        this.formGroup?.reset(values ?? this.initialValues);
     }
     /**
      * TR: Form'un valid olup olmadığını döner.
-     *
-     * EN: Returns whether form is valid.
      */
     get isValid() {
-        return this.formGroup.valid;
+        return this.formState?.valid() ?? false;
     }
     /**
      * TR: Form değerlerini döner.
-     *
-     * EN: Returns form values.
      */
     get values() {
-        return this.formGroup.value;
+        try {
+            return this.formState?.getValues() ?? null;
+        }
+        catch {
+            return null;
+        }
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgFormDirective, deps: [], target: i0.ɵɵFactoryTarget.Directive });
-    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", version: "17.3.12", type: ZgFormDirective, isStandalone: true, selector: "[zgForm]", inputs: { schema: ["zgForm", "schema"], initialValues: "initialValues" }, outputs: { formReady: "formReady", formSubmit: "formSubmit" }, exportAs: ["zgForm"], ngImport: i0 });
+    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", version: "17.3.12", type: ZgFormDirective, isStandalone: true, selector: "[zgForm]", inputs: { schema: ["zgForm", "schema"], formState: "formState", formGroup: "formGroup", initialValues: "initialValues", syncMode: "syncMode" }, outputs: { stateReady: "stateReady", formReady: "formReady", zgSubmit: "zgSubmit" }, exportAs: ["zgForm"], ngImport: i0 });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgFormDirective, decorators: [{
             type: Directive,
@@ -7552,121 +7441,114 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
         }], propDecorators: { schema: [{
                 type: Input,
                 args: [{ required: true, alias: 'zgForm' }]
+            }], formState: [{
+                type: Input
+            }], formGroup: [{
+                type: Input
             }], initialValues: [{
                 type: Input
+            }], syncMode: [{
+                type: Input
+            }], stateReady: [{
+                type: Output
             }], formReady: [{
                 type: Output
-            }], formSubmit: [{
+            }], zgSubmit: [{
                 type: Output
             }] } });
 
 /**
- * @fileoverview
  * TR: Field hatalarını gösteren bileşen.
  * Hem Angular Forms hem de Zignal FieldValue ile çalışır.
- *
- * EN: Component that displays field errors.
- * Works with both Angular Forms and Zignal FieldValue.
- *
- * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
- * @see https://github.com/biyonik/zignal
- */
-/**
- * TR: Field hatalarını gösteren bileşen.
- *
- * EN: Component that displays field errors.
- *
- * @example
- * ```html
- * <!-- Angular Forms ile -->
- * <input formControlName="email" />
- * <zg-errors [control]="form.get('email')" />
- *
- * <!-- Field ile -->
- * <input [zgField]="emailField" />
- * <zg-errors [field]="emailField" [state]="emailState" />
- * ```
  */
 class ZgErrorsComponent {
     /**
-     * TR: Angular Form control.
-     *
-     * EN: Angular Form control.
+     * TR: Zignal FieldValue state (Öncelikli)
      */
-    control;
+    state = input();
     /**
-     * TR: Zignal field.
-     *
-     * EN: Zignal field.
+     * TR: Angular Form control (Alternatif)
      */
-    field;
+    control = input();
     /**
-     * TR: Hata mesajını hesaplar.
-     *
-     * EN: Calculates error message.
+     * TR: Hata gösterilsin mi?
      */
-    get errorMessage() {
-        // TR: Angular control varsa ondan al
-        // EN: Get from Angular control if exists
-        if (this.control) {
-            if (!this.control.touched || !this.control.errors) {
-                return null;
-            }
-            const firstError = Object.values(this.control.errors)[0];
-            if (typeof firstError === 'object' && 'message' in firstError) {
-                return firstError.message;
-            }
-            // TR: Standart Angular hataları
-            // EN: Standard Angular errors
-            if (this.control.errors['required']) {
-                return 'Bu alan zorunludur';
-            }
-            if (this.control.errors['email']) {
-                return 'Geçerli bir e-posta adresi giriniz';
-            }
-            if (this.control.errors['minlength']) {
-                const { requiredLength } = this.control.errors['minlength'];
-                return `En az ${requiredLength} karakter olmalıdır`;
-            }
-            if (this.control.errors['maxlength']) {
-                const { requiredLength } = this.control.errors['maxlength'];
-                return `En fazla ${requiredLength} karakter olmalıdır`;
-            }
-            if (this.control.errors['min']) {
-                const { min } = this.control.errors['min'];
-                return `En az ${min} olmalıdır`;
-            }
-            if (this.control.errors['max']) {
-                const { max } = this.control.errors['max'];
-                return `En fazla ${max} olmalıdır`;
-            }
-            return 'Geçersiz değer';
+    shouldShow = computed(() => {
+        // Zignal state varsa
+        const state = this.state();
+        if (state) {
+            return state.touched() && !state.valid();
+        }
+        // Angular control varsa
+        const control = this.control();
+        if (control) {
+            return control.touched && control.invalid;
+        }
+        return false;
+    });
+    /**
+     * TR: Hata metni
+     */
+    errorText = computed(() => {
+        // Zignal state'den al (öncelikli)
+        const state = this.state();
+        if (state) {
+            return state.error();
+        }
+        // Angular control'den al
+        const control = this.control();
+        if (control?.errors) {
+            return this.extractAngularError(control.errors);
         }
         return null;
+    });
+    extractAngularError(errors) {
+        const firstError = Object.values(errors)[0];
+        if (typeof firstError === 'object' && firstError && 'message' in firstError) {
+            return firstError.message;
+        }
+        // Standart Angular hata mesajları
+        if (errors['required'])
+            return 'Bu alan zorunludur';
+        if (errors['email'])
+            return 'Geçerli bir e-posta adresi giriniz';
+        if (errors['minlength']) {
+            const { requiredLength } = errors['minlength'];
+            return `En az ${requiredLength} karakter olmalıdır`;
+        }
+        if (errors['maxlength']) {
+            const { requiredLength } = errors['maxlength'];
+            return `En fazla ${requiredLength} karakter olmalıdır`;
+        }
+        if (errors['min']) {
+            const { min } = errors['min'];
+            return `En az ${min} olmalıdır`;
+        }
+        if (errors['max']) {
+            const { max } = errors['max'];
+            return `En fazla ${max} olmalıdır`;
+        }
+        return 'Geçersiz değer';
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgErrorsComponent, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "17.3.12", type: ZgErrorsComponent, isStandalone: true, selector: "zg-errors", inputs: { control: "control", field: "field" }, ngImport: i0, template: `
-    @if (errorMessage) {
-      <div class="zg-error" role="alert">
-        {{ errorMessage }}
-      </div>
-    }
-  `, isInline: true, styles: [".zg-error{color:#dc2626;font-size:.875rem;margin-top:.25rem}\n"], dependencies: [{ kind: "ngmodule", type: CommonModule }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "17.3.12", type: ZgErrorsComponent, isStandalone: true, selector: "zg-errors", inputs: { state: { classPropertyName: "state", publicName: "state", isSignal: true, isRequired: false, transformFunction: null }, control: { classPropertyName: "control", publicName: "control", isSignal: true, isRequired: false, transformFunction: null } }, ngImport: i0, template: `
+        @if (shouldShow() && errorText()) {
+            <div class="zg-error" role="alert">
+                {{ errorText() }}
+            </div>
+        }
+    `, isInline: true, styles: [".zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}\n"], changeDetection: i0.ChangeDetectionStrategy.OnPush });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgErrorsComponent, decorators: [{
             type: Component,
-            args: [{ selector: 'zg-errors', standalone: true, imports: [CommonModule], template: `
-    @if (errorMessage) {
-      <div class="zg-error" role="alert">
-        {{ errorMessage }}
-      </div>
-    }
-  `, changeDetection: ChangeDetectionStrategy.OnPush, styles: [".zg-error{color:#dc2626;font-size:.875rem;margin-top:.25rem}\n"] }]
-        }], propDecorators: { control: [{
-                type: Input
-            }], field: [{
-                type: Input
-            }] } });
+            args: [{ selector: 'zg-errors', standalone: true, imports: [], template: `
+        @if (shouldShow() && errorText()) {
+            <div class="zg-error" role="alert">
+                {{ errorText() }}
+            </div>
+        }
+    `, changeDetection: ChangeDetectionStrategy.OnPush, styles: [".zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}\n"] }]
+        }] });
 
 /**
  * @fileoverview
@@ -7681,42 +7563,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
 /**
  * @fileoverview
  * TR: Field tipine göre otomatik UI render eden bileşen.
- * Vanilla HTML elementleri kullanır, herhangi bir UI framework gerektirmez.
- * Signal-first yaklaşım ile reaktif state yönetimi.
- *
  * EN: Component that automatically renders UI based on field type.
- * Uses vanilla HTML elements, doesn't require any UI framework.
- * Signal-first approach for reactive state management.
- *
- * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
- * @see https://github.com/biyonik/zignal
- */
-/**
- * TR: Field tipine göre otomatik olarak doğru input'u render eden bileşen.
- *
- * Desteklenen tipler:
- * - StringField → input[type="text"]
- * - PasswordField → input[type="password"]
- * - EmailField → input[type="email"]
- * - UrlField → input[type="url"]
- * - PhoneField → input[type="tel"]
- * - NumberField → input[type="number"]
- * - BooleanField → input[type="checkbox"]
- * - SelectField → select
- * - TextareaField → textarea
- * - ColorField → input[type="color"]
- *
- * EN: Component that automatically renders the correct input based on field type.
- *
- * @example
- * ```html
- * <zg-auto-field
- *   [field]="emailField"
- *   formControlName="email"
- *   [showLabel]="true"
- *   [showErrors]="true"
- * />
- * ```
  */
 class ZgAutoFieldComponent {
     field = input.required();
@@ -7726,6 +7573,14 @@ class ZgAutoFieldComponent {
     value = signal(null);
     isDisabled = signal(false);
     isTouched = signal(false);
+    showPassword = signal(false);
+    textareaCharCount = computed(() => {
+        const val = this.value();
+        if (typeof val === 'string') {
+            return val.length;
+        }
+        return 0;
+    });
     fieldType = computed(() => {
         const f = this.field();
         if (f instanceof PasswordField)
@@ -7738,6 +7593,12 @@ class ZgAutoFieldComponent {
             return 'phone';
         if (f instanceof ColorField)
             return 'color';
+        if (f instanceof DateField)
+            return 'date';
+        if (f instanceof FileField)
+            return 'file';
+        if (f instanceof MultiselectField)
+            return 'multiselect';
         if (f instanceof StringField)
             return 'string';
         if (f instanceof NumberField)
@@ -7786,6 +7647,18 @@ class ZgAutoFieldComponent {
         return [];
     });
     textareaConfig = computed(() => this.field() instanceof TextareaField ? this.field().config : null);
+    multiselectConfig = computed(() => {
+        const f = this.field();
+        return f instanceof MultiselectField ? f.config : null;
+    });
+    fileConfig = computed(() => {
+        const f = this.field();
+        return f instanceof FileField ? f.config : null;
+    });
+    dateConfig = computed(() => {
+        const f = this.field();
+        return f instanceof DateField ? f.config : null;
+    });
     passwordStrength = computed(() => {
         const f = this.field();
         if (f instanceof PasswordField) {
@@ -7793,12 +7666,95 @@ class ZgAutoFieldComponent {
         }
         return 0;
     });
+    passwordStrengthText = computed(() => {
+        const strength = this.passwordStrength();
+        if (strength <= 25)
+            return 'Zayıf';
+        if (strength <= 50)
+            return 'Orta';
+        if (strength <= 75)
+            return 'İyi';
+        return 'Güçlü';
+    });
     phonePlaceholder = computed(() => {
         const f = this.field();
         if (f instanceof PhoneField) {
             return f.getExample();
         }
         return '';
+    });
+    // Date helpers
+    dateValue = computed(() => {
+        const val = this.value();
+        if (val instanceof Date) {
+            return val.toISOString().split('T')[0];
+        }
+        return '';
+    });
+    dateMin = computed(() => {
+        const config = this.dateConfig();
+        if (config?.minToday) {
+            return new Date().toISOString().split('T')[0];
+        }
+        if (config?.min) {
+            return config.min.toISOString().split('T')[0];
+        }
+        return null;
+    });
+    dateMax = computed(() => {
+        const config = this.dateConfig();
+        if (config?.maxToday) {
+            return new Date().toISOString().split('T')[0];
+        }
+        if (config?.max) {
+            return config.max.toISOString().split('T')[0];
+        }
+        return null;
+    });
+    // Multiselect helpers
+    multiselectValue = computed(() => {
+        const val = this.value();
+        return Array.isArray(val) ? val : [];
+    });
+    availableMultiselectOptions = computed(() => {
+        const config = this.multiselectConfig();
+        if (!config)
+            return [];
+        const selected = this.multiselectValue();
+        return config.options.filter(opt => !selected.includes(opt.value) && !opt.disabled);
+    });
+    isMaxSelected = computed(() => {
+        const config = this.multiselectConfig();
+        if (!config?.maxSelections)
+            return false;
+        return this.multiselectValue().length >= config.maxSelections;
+    });
+    multiselectPlaceholder = computed(() => {
+        if (this.isMaxSelected())
+            return 'Maksimum seçim sayısına ulaşıldı';
+        return 'Seçim ekle...';
+    });
+    // File helpers
+    fileAccept = computed(() => {
+        const f = this.field();
+        if (f instanceof FileField) {
+            return f.getAcceptAttribute();
+        }
+        return '';
+    });
+    fileValue = computed(() => {
+        return this.value();
+    });
+    isFileArray = computed(() => {
+        return Array.isArray(this.fileValue());
+    });
+    fileValueArray = computed(() => {
+        const val = this.fileValue();
+        return Array.isArray(val) ? val : [];
+    });
+    fileValueSingle = computed(() => {
+        const val = this.fileValue();
+        return Array.isArray(val) ? null : val;
     });
     validationResult = computed(() => this.field().schema().safeParse(this.value()));
     hasError = computed(() => this.isTouched() && !this.validationResult().success);
@@ -7829,10 +7785,17 @@ class ZgAutoFieldComponent {
         if (result.success)
             return null;
         const errors = {};
-        for (const issue of result.error?.issues ?? []) {
-            errors[issue.code || 'zodError'] = { message: issue.message };
+        const zodIssues = result.error?.issues ?? [];
+        for (const issue of zodIssues) {
+            errors[issue.code || 'zodError'] = {
+                message: issue.message,
+                path: issue.path,
+            };
         }
-        return errors;
+        return Object.keys(errors).length > 0 ? errors : null;
+    }
+    togglePassword() {
+        this.showPassword.update(v => !v);
     }
     onInput(event) {
         const value = event.target.value;
@@ -7851,9 +7814,22 @@ class ZgAutoFieldComponent {
         this.onChange(value);
     }
     onSelectChange(event) {
-        const value = event.target.value;
+        const rawValue = event.target.value;
+        // Handle empty string for clearable selects
+        const value = rawValue === '' ? null : rawValue;
         this.value.set(value);
         this.onChange(value);
+    }
+    onDateInput(event) {
+        const dateStr = event.target.value;
+        if (!dateStr) {
+            this.value.set(null);
+            this.onChange(null);
+            return;
+        }
+        const date = new Date(dateStr);
+        this.value.set(date);
+        this.onChange(date);
     }
     onColorInput(event) {
         const value = event.target.value;
@@ -7865,6 +7841,131 @@ class ZgAutoFieldComponent {
         this.value.set(value);
         this.onChange(value);
     }
+    // Multiselect methods
+    getOptionLabel(value) {
+        const config = this.multiselectConfig();
+        if (!config)
+            return String(value);
+        const option = config.options.find(opt => opt.value === value);
+        return option?.label ?? String(value);
+    }
+    onMultiselectAdd(event) {
+        const select = event.target;
+        const newValue = select.value;
+        if (!newValue)
+            return;
+        const current = this.multiselectValue();
+        // Type coercion based on existing values or config
+        const config = this.multiselectConfig();
+        const option = config?.options.find(opt => String(opt.value) === newValue);
+        const typedValue = option?.value ?? newValue;
+        if (!current.includes(typedValue)) {
+            const updated = [...current, typedValue];
+            this.value.set(updated);
+            this.onChange(updated);
+        }
+        select.value = ''; // Reset select
+    }
+    removeMultiselectValue(valueToRemove) {
+        const current = this.multiselectValue();
+        const updated = current.filter(v => v !== valueToRemove);
+        this.value.set(updated);
+        this.onChange(updated);
+    }
+    selectAllMultiselect() {
+        const config = this.multiselectConfig();
+        if (!config)
+            return;
+        const allValues = config.options
+            .filter(opt => !opt.disabled)
+            .map(opt => opt.value);
+        // Respect max if set
+        const max = config.maxSelections;
+        const limited = max ? allValues.slice(0, max) : allValues;
+        this.value.set(limited);
+        this.onChange(limited);
+    }
+    // File methods
+    async onFileChange(event) {
+        const input = event.target;
+        const files = input.files;
+        if (!files || files.length === 0)
+            return;
+        const f = this.field();
+        if (!(f instanceof FileField))
+            return;
+        const config = this.fileConfig();
+        const fileInfos = [];
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const preview = await this.createFilePreview(file);
+            fileInfos.push(f.createFileInfo(file, preview ?? undefined));
+        }
+        if (config?.multiple) {
+            const current = this.fileValueArray();
+            const updated = [...current, ...fileInfos];
+            this.value.set(updated);
+            this.onChange(updated);
+        }
+        else {
+            const value = fileInfos[0];
+            this.value.set(value);
+            this.onChange(value);
+        }
+        // Reset input
+        input.value = '';
+    }
+    createFilePreview(file) {
+        return new Promise((resolve) => {
+            if (!file.type.startsWith('image/')) {
+                resolve(null);
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+        });
+    }
+    removeFile(fileToRemove) {
+        const current = this.fileValueArray();
+        const updated = current.filter(f => f.name !== fileToRemove.name);
+        this.value.set(updated);
+        this.onChange(updated);
+    }
+    clearFile() {
+        this.value.set(null);
+        this.onChange(null);
+    }
+    isImageFile(file) {
+        return file.type.startsWith('image/');
+    }
+    getFileIcon(file) {
+        const f = this.field();
+        if (f instanceof FileField) {
+            const iconName = f.getFileIcon(file);
+            const icons = {
+                image: '🖼️',
+                video: '🎬',
+                audio: '🎵',
+                pdf: '📄',
+                document: '📝',
+                spreadsheet: '📊',
+                archive: '📦',
+                file: '📁'
+            };
+            return icons[iconName] ?? '📁';
+        }
+        return '📁';
+    }
+    formatFileSize(bytes) {
+        if (bytes === 0)
+            return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
     onBlur() {
         this.isTouched.set(true);
         this.onTouched();
@@ -7874,7 +7975,7 @@ class ZgAutoFieldComponent {
             { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ZgAutoFieldComponent), multi: true },
             { provide: NG_VALIDATORS, useExisting: forwardRef(() => ZgAutoFieldComponent), multi: true },
         ], ngImport: i0, template: `
-        @if (showLabel() && field()) {
+        @if (showLabel() && field() && fieldType() !== 'boolean') {
             <label [for]="field().name" class="zg-label">
                 {{ field().label }}
                 @if (field().config.required) {
@@ -7901,22 +8002,31 @@ class ZgAutoFieldComponent {
             }
 
             @case ('password') {
-                <input
-                    [id]="field().name"
-                    type="password"
-                    [value]="value() ?? ''"
-                    [placeholder]="field().config.placeholder ?? ''"
-                    [disabled]="isDisabled()"
-                    [readonly]="field().config.readonly ?? false"
-                    [required]="field().config.required ?? false"
-                    [attr.minlength]="passwordConfig()?.minLength"
-                    [attr.maxlength]="passwordConfig()?.maxLength"
-                    (input)="onInput($event)"
-                    (blur)="onBlur()"
-                    class="zg-input"
-                    [class.zg-input--error]="hasError()"
-                    autocomplete="new-password"
-                />
+                <div class="zg-password-wrapper">
+                    <input
+                        [id]="field().name"
+                        [type]="showPassword() ? 'text' : 'password'"
+                        [value]="value() ?? ''"
+                        [placeholder]="field().config.placeholder ?? ''"
+                        [disabled]="isDisabled()"
+                        [readonly]="field().config.readonly ?? false"
+                        [required]="field().config.required ?? false"
+                        [attr.minlength]="passwordConfig()?.minLength"
+                        [attr.maxlength]="passwordConfig()?.maxLength"
+                        (input)="onInput($event)"
+                        (blur)="onBlur()"
+                        class="zg-input"
+                        [class.zg-input--error]="hasError()"
+                        autocomplete="new-password"
+                    />
+                    <button 
+                        type="button" 
+                        class="zg-password-toggle"
+                        (click)="togglePassword()"
+                        [disabled]="isDisabled()">
+                        {{ showPassword() ? '🙈' : '👁️' }}
+                    </button>
+                </div>
                 @if (passwordConfig()?.showStrength !== false && value()) {
                     <div class="zg-password-strength">
                         <div class="zg-password-strength-bar"
@@ -7926,6 +8036,7 @@ class ZgAutoFieldComponent {
                              [class.zg-strength-good]="passwordStrength() > 50 && passwordStrength() <= 75"
                              [class.zg-strength-strong]="passwordStrength() > 75">
                         </div>
+                        <span class="zg-strength-text">{{ passwordStrengthText() }}</span>
                     </div>
                 }
             }
@@ -8049,7 +8160,27 @@ class ZgAutoFieldComponent {
                         (blur)="onBlur()"
                     />
                     <span class="zg-checkbox-label">{{ field().label }}</span>
+                    @if (field().config.required) {
+                        <span class="zg-required">*</span>
+                    }
                 </label>
+            }
+
+            @case ('date') {
+                <input
+                    [id]="field().name"
+                    type="date"
+                    [value]="dateValue()"
+                    [min]="dateMin()"
+                    [max]="dateMax()"
+                    [disabled]="isDisabled()"
+                    [readonly]="field().config.readonly ?? false"
+                    [required]="field().config.required ?? false"
+                    (input)="onDateInput($event)"
+                    (blur)="onBlur()"
+                    class="zg-input"
+                    [class.zg-input--error]="hasError()"
+                />
             }
 
             @case ('select') {
@@ -8063,13 +8194,57 @@ class ZgAutoFieldComponent {
                     class="zg-select"
                     [class.zg-select--error]="hasError()"
                 >
-                    @if (selectConfig()?.clearable) {
+                    @if (selectConfig()?.clearable !== false) {
                         <option value="">{{ selectConfig()?.placeholder ?? 'Seçiniz...' }}</option>
                     }
                     @for (option of selectOptions(); track option.value) {
-                        <option [value]="option.value" [disabled]="option.disabled">{{ option.label }}</option>
+                        @if (option.group) {
+                            <!-- Grouped options handled separately -->
+                        } @else {
+                            <option [value]="option.value" [disabled]="option.disabled">
+                                {{ option.label }}
+                            </option>
+                        }
                     }
                 </select>
+            }
+
+            @case ('multiselect') {
+                <div class="zg-multiselect" [class.zg-multiselect--error]="hasError()">
+                    <div class="zg-multiselect-selected">
+                        @for (val of multiselectValue(); track val) {
+                            <span class="zg-multiselect-chip">
+                                {{ getOptionLabel(val) }}
+                                <button type="button" 
+                                        class="zg-multiselect-chip-remove"
+                                        (click)="removeMultiselectValue(val)"
+                                        [disabled]="isDisabled()">×</button>
+                            </span>
+                        }
+                    </div>
+                    <select
+                        [id]="field().name"
+                        [disabled]="isDisabled() || isMaxSelected()"
+                        (change)="onMultiselectAdd($event)"
+                        (blur)="onBlur()"
+                        class="zg-select"
+                    >
+                        <option value="">{{ multiselectPlaceholder() }}</option>
+                        @for (option of availableMultiselectOptions(); track option.value) {
+                            <option [value]="option.value" [disabled]="option.disabled">
+                                {{ option.label }}
+                            </option>
+                        }
+                    </select>
+                    @if (multiselectConfig()?.showSelectAll && availableMultiselectOptions().length > 0) {
+                        <button type="button" 
+                                class="zg-multiselect-select-all"
+                                (click)="selectAllMultiselect()"
+                                [disabled]="isDisabled()">
+                            Tümünü Seç
+                        </button>
+                    }
+                </div>
             }
 
             @case ('textarea') {
@@ -8081,11 +8256,74 @@ class ZgAutoFieldComponent {
                     [readonly]="field().config.readonly ?? false"
                     [required]="field().config.required ?? false"
                     [rows]="textareaConfig()?.rows ?? 3"
+                    [attr.maxlength]="textareaConfig()?.maxLength"
                     (input)="onInput($event)"
                     (blur)="onBlur()"
                     class="zg-textarea"
                     [class.zg-textarea--error]="hasError()"
                 ></textarea>
+                @if (textareaConfig()?.maxLength) {
+                    <div class="zg-char-count">
+                        {{ textareaCharCount() }} / {{ textareaConfig()?.maxLength }}
+                    </div>
+                }
+            }
+
+            @case ('file') {
+                <div class="zg-file-field" [class.zg-file-field--error]="hasError()">
+                    <input
+                        #fileInput
+                        [id]="field().name"
+                        type="file"
+                        [accept]="fileAccept()"
+                        [multiple]="fileConfig()?.multiple ?? false"
+                        [disabled]="isDisabled()"
+                        (change)="onFileChange($event)"
+                        class="zg-file-input"
+                    />
+                    <label [for]="field().name" class="zg-file-label">
+                        <span class="zg-file-icon">📁</span>
+                        <span class="zg-file-text">
+                            {{ fileConfig()?.multiple ? 'Dosyaları seçin veya sürükleyin' : 'Dosya seçin veya sürükleyin' }}
+                        </span>
+                    </label>
+                    
+                    @if (fileValue()) {
+                        <div class="zg-file-preview">
+                            @if (isFileArray()) {
+                                @for (file of fileValueArray(); track file.name) {
+                                    <div class="zg-file-item">
+                                        @if (isImageFile(file)) {
+                                            <img [src]="file.preview" [alt]="file.name" class="zg-file-thumb" />
+                                        } @else {
+                                            <span class="zg-file-icon-small">{{ getFileIcon(file) }}</span>
+                                        }
+                                        <span class="zg-file-name">{{ file.name }}</span>
+                                        <span class="zg-file-size">{{ formatFileSize(file.size) }}</span>
+                                        <button type="button" 
+                                                class="zg-file-remove"
+                                                (click)="removeFile(file)"
+                                                [disabled]="isDisabled()">×</button>
+                                    </div>
+                                }
+                            } @else {
+                                <div class="zg-file-item">
+                                    @if (isImageFile(fileValueSingle()!)) {
+                                        <img [src]="fileValueSingle()!.preview" [alt]="fileValueSingle()!.name" class="zg-file-thumb" />
+                                    } @else {
+                                        <span class="zg-file-icon-small">{{ getFileIcon(fileValueSingle()!) }}</span>
+                                    }
+                                    <span class="zg-file-name">{{ fileValueSingle()!.name }}</span>
+                                    <span class="zg-file-size">{{ formatFileSize(fileValueSingle()!.size) }}</span>
+                                    <button type="button" 
+                                            class="zg-file-remove"
+                                            (click)="clearFile()"
+                                            [disabled]="isDisabled()">×</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
             }
 
             @default {
@@ -8109,12 +8347,12 @@ class ZgAutoFieldComponent {
         @if (showErrors() && hasError() && errorMessage()) {
             <div class="zg-error" role="alert">{{ errorMessage() }}</div>
         }
-    `, isInline: true, styles: [":host{display:block;margin-bottom:1rem}.zg-label{display:block;margin-bottom:.25rem;font-weight:500;font-size:.875rem}.zg-required{color:#dc2626;margin-left:.125rem}.zg-input,.zg-select,.zg-textarea{width:100%;padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:.375rem;font-size:1rem;transition:border-color .15s,box-shadow .15s}.zg-input:focus,.zg-select:focus,.zg-textarea:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px #3b82f61a}.zg-input--error,.zg-select--error,.zg-textarea--error{border-color:#dc2626}.zg-input:disabled,.zg-select:disabled,.zg-textarea:disabled{background-color:#f3f4f6;cursor:not-allowed}.zg-checkbox{display:flex;align-items:center;gap:.5rem;cursor:pointer}.zg-checkbox input{width:1rem;height:1rem}.zg-hint{color:#6b7280;font-size:.75rem;margin-top:.25rem}.zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}.zg-password-strength{height:4px;background:#e5e7eb;border-radius:2px;margin-top:.25rem;overflow:hidden}.zg-password-strength-bar{height:100%;transition:width .3s,background-color .3s}.zg-strength-weak{background-color:#dc2626}.zg-strength-fair{background-color:#f59e0b}.zg-strength-good{background-color:#10b981}.zg-strength-strong{background-color:#059669}.zg-color-field{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.zg-color-input{width:3rem;height:2.5rem;padding:.25rem;border:1px solid #d1d5db;border-radius:.375rem;cursor:pointer}.zg-color-text{flex:1;min-width:100px}.zg-color-presets{display:flex;gap:.25rem;flex-wrap:wrap}.zg-color-preset{width:1.5rem;height:1.5rem;border:2px solid transparent;border-radius:.25rem;cursor:pointer;padding:0}.zg-color-preset:hover{border-color:#9ca3af}.zg-color-preset--selected{border-color:#3b82f6}.zg-color-preset:disabled{opacity:.5;cursor:not-allowed}\n"], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+    `, isInline: true, styles: [":host{display:block;margin-bottom:1rem}.zg-label{display:block;margin-bottom:.25rem;font-weight:500;font-size:.875rem}.zg-required{color:#dc2626;margin-left:.125rem}.zg-input,.zg-select,.zg-textarea{width:100%;padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:.375rem;font-size:1rem;transition:border-color .15s,box-shadow .15s;background-color:#fff}.zg-input:focus,.zg-select:focus,.zg-textarea:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px #3b82f61a}.zg-input--error,.zg-select--error,.zg-textarea--error{border-color:#dc2626}.zg-input:disabled,.zg-select:disabled,.zg-textarea:disabled{background-color:#f3f4f6;cursor:not-allowed}.zg-checkbox{display:flex;align-items:center;gap:.5rem;cursor:pointer}.zg-checkbox input{width:1rem;height:1rem;cursor:pointer}.zg-hint{color:#6b7280;font-size:.75rem;margin-top:.25rem}.zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}.zg-char-count{color:#6b7280;font-size:.75rem;text-align:right;margin-top:.25rem}.zg-password-wrapper{position:relative;display:flex}.zg-password-wrapper .zg-input{padding-right:2.5rem}.zg-password-toggle{position:absolute;right:.5rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:.25rem}.zg-password-strength{height:4px;background:#e5e7eb;border-radius:2px;margin-top:.5rem;overflow:hidden;display:flex;align-items:center;gap:.5rem}.zg-password-strength-bar{height:100%;transition:width .3s,background-color .3s;flex-shrink:0}.zg-strength-weak{background-color:#dc2626}.zg-strength-fair{background-color:#f59e0b}.zg-strength-good{background-color:#10b981}.zg-strength-strong{background-color:#059669}.zg-strength-text{font-size:.7rem;color:#6b7280;white-space:nowrap}.zg-color-field{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.zg-color-input{width:3rem;height:2.5rem;padding:.25rem;border:1px solid #d1d5db;border-radius:.375rem;cursor:pointer}.zg-color-text{flex:1;min-width:100px}.zg-color-presets{display:flex;gap:.25rem;flex-wrap:wrap}.zg-color-preset{width:1.5rem;height:1.5rem;border:2px solid transparent;border-radius:.25rem;cursor:pointer;padding:0}.zg-color-preset:hover{border-color:#9ca3af}.zg-color-preset--selected{border-color:#3b82f6}.zg-color-preset:disabled{opacity:.5;cursor:not-allowed}.zg-multiselect{display:flex;flex-direction:column;gap:.5rem}.zg-multiselect-selected{display:flex;flex-wrap:wrap;gap:.25rem;min-height:1.5rem}.zg-multiselect-chip{display:inline-flex;align-items:center;gap:.25rem;padding:.125rem .5rem;background-color:#e5e7eb;border-radius:9999px;font-size:.875rem}.zg-multiselect-chip-remove{background:none;border:none;cursor:pointer;font-size:1rem;line-height:1;color:#6b7280;padding:0}.zg-multiselect-chip-remove:hover{color:#dc2626}.zg-multiselect-select-all{align-self:flex-start;padding:.25rem .5rem;font-size:.75rem;background:#f3f4f6;border:1px solid #d1d5db;border-radius:.25rem;cursor:pointer}.zg-multiselect--error .zg-select{border-color:#dc2626}.zg-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}.zg-file-label{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;border:2px dashed #d1d5db;border-radius:.5rem;cursor:pointer;transition:border-color .15s,background-color .15s}.zg-file-label:hover{border-color:#3b82f6;background-color:#f0f9ff}.zg-file-icon{font-size:2rem;margin-bottom:.5rem}.zg-file-text{color:#6b7280;font-size:.875rem}.zg-file-preview{margin-top:.5rem;display:flex;flex-direction:column;gap:.5rem}.zg-file-item{display:flex;align-items:center;gap:.5rem;padding:.5rem;background-color:#f9fafb;border-radius:.375rem}.zg-file-thumb{width:2.5rem;height:2.5rem;object-fit:cover;border-radius:.25rem}.zg-file-icon-small{font-size:1.5rem}.zg-file-name{flex:1;font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zg-file-size{font-size:.75rem;color:#6b7280}.zg-file-remove{background:none;border:none;cursor:pointer;font-size:1.25rem;color:#6b7280;padding:.25rem}.zg-file-remove:hover{color:#dc2626}.zg-file-field--error .zg-file-label{border-color:#dc2626}\n"], changeDetection: i0.ChangeDetectionStrategy.OnPush });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgAutoFieldComponent, decorators: [{
             type: Component,
             args: [{ selector: 'zg-auto-field', standalone: true, imports: [], template: `
-        @if (showLabel() && field()) {
+        @if (showLabel() && field() && fieldType() !== 'boolean') {
             <label [for]="field().name" class="zg-label">
                 {{ field().label }}
                 @if (field().config.required) {
@@ -8141,22 +8379,31 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
             }
 
             @case ('password') {
-                <input
-                    [id]="field().name"
-                    type="password"
-                    [value]="value() ?? ''"
-                    [placeholder]="field().config.placeholder ?? ''"
-                    [disabled]="isDisabled()"
-                    [readonly]="field().config.readonly ?? false"
-                    [required]="field().config.required ?? false"
-                    [attr.minlength]="passwordConfig()?.minLength"
-                    [attr.maxlength]="passwordConfig()?.maxLength"
-                    (input)="onInput($event)"
-                    (blur)="onBlur()"
-                    class="zg-input"
-                    [class.zg-input--error]="hasError()"
-                    autocomplete="new-password"
-                />
+                <div class="zg-password-wrapper">
+                    <input
+                        [id]="field().name"
+                        [type]="showPassword() ? 'text' : 'password'"
+                        [value]="value() ?? ''"
+                        [placeholder]="field().config.placeholder ?? ''"
+                        [disabled]="isDisabled()"
+                        [readonly]="field().config.readonly ?? false"
+                        [required]="field().config.required ?? false"
+                        [attr.minlength]="passwordConfig()?.minLength"
+                        [attr.maxlength]="passwordConfig()?.maxLength"
+                        (input)="onInput($event)"
+                        (blur)="onBlur()"
+                        class="zg-input"
+                        [class.zg-input--error]="hasError()"
+                        autocomplete="new-password"
+                    />
+                    <button 
+                        type="button" 
+                        class="zg-password-toggle"
+                        (click)="togglePassword()"
+                        [disabled]="isDisabled()">
+                        {{ showPassword() ? '🙈' : '👁️' }}
+                    </button>
+                </div>
                 @if (passwordConfig()?.showStrength !== false && value()) {
                     <div class="zg-password-strength">
                         <div class="zg-password-strength-bar"
@@ -8166,6 +8413,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
                              [class.zg-strength-good]="passwordStrength() > 50 && passwordStrength() <= 75"
                              [class.zg-strength-strong]="passwordStrength() > 75">
                         </div>
+                        <span class="zg-strength-text">{{ passwordStrengthText() }}</span>
                     </div>
                 }
             }
@@ -8289,7 +8537,27 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
                         (blur)="onBlur()"
                     />
                     <span class="zg-checkbox-label">{{ field().label }}</span>
+                    @if (field().config.required) {
+                        <span class="zg-required">*</span>
+                    }
                 </label>
+            }
+
+            @case ('date') {
+                <input
+                    [id]="field().name"
+                    type="date"
+                    [value]="dateValue()"
+                    [min]="dateMin()"
+                    [max]="dateMax()"
+                    [disabled]="isDisabled()"
+                    [readonly]="field().config.readonly ?? false"
+                    [required]="field().config.required ?? false"
+                    (input)="onDateInput($event)"
+                    (blur)="onBlur()"
+                    class="zg-input"
+                    [class.zg-input--error]="hasError()"
+                />
             }
 
             @case ('select') {
@@ -8303,13 +8571,57 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
                     class="zg-select"
                     [class.zg-select--error]="hasError()"
                 >
-                    @if (selectConfig()?.clearable) {
+                    @if (selectConfig()?.clearable !== false) {
                         <option value="">{{ selectConfig()?.placeholder ?? 'Seçiniz...' }}</option>
                     }
                     @for (option of selectOptions(); track option.value) {
-                        <option [value]="option.value" [disabled]="option.disabled">{{ option.label }}</option>
+                        @if (option.group) {
+                            <!-- Grouped options handled separately -->
+                        } @else {
+                            <option [value]="option.value" [disabled]="option.disabled">
+                                {{ option.label }}
+                            </option>
+                        }
                     }
                 </select>
+            }
+
+            @case ('multiselect') {
+                <div class="zg-multiselect" [class.zg-multiselect--error]="hasError()">
+                    <div class="zg-multiselect-selected">
+                        @for (val of multiselectValue(); track val) {
+                            <span class="zg-multiselect-chip">
+                                {{ getOptionLabel(val) }}
+                                <button type="button" 
+                                        class="zg-multiselect-chip-remove"
+                                        (click)="removeMultiselectValue(val)"
+                                        [disabled]="isDisabled()">×</button>
+                            </span>
+                        }
+                    </div>
+                    <select
+                        [id]="field().name"
+                        [disabled]="isDisabled() || isMaxSelected()"
+                        (change)="onMultiselectAdd($event)"
+                        (blur)="onBlur()"
+                        class="zg-select"
+                    >
+                        <option value="">{{ multiselectPlaceholder() }}</option>
+                        @for (option of availableMultiselectOptions(); track option.value) {
+                            <option [value]="option.value" [disabled]="option.disabled">
+                                {{ option.label }}
+                            </option>
+                        }
+                    </select>
+                    @if (multiselectConfig()?.showSelectAll && availableMultiselectOptions().length > 0) {
+                        <button type="button" 
+                                class="zg-multiselect-select-all"
+                                (click)="selectAllMultiselect()"
+                                [disabled]="isDisabled()">
+                            Tümünü Seç
+                        </button>
+                    }
+                </div>
             }
 
             @case ('textarea') {
@@ -8321,11 +8633,74 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
                     [readonly]="field().config.readonly ?? false"
                     [required]="field().config.required ?? false"
                     [rows]="textareaConfig()?.rows ?? 3"
+                    [attr.maxlength]="textareaConfig()?.maxLength"
                     (input)="onInput($event)"
                     (blur)="onBlur()"
                     class="zg-textarea"
                     [class.zg-textarea--error]="hasError()"
                 ></textarea>
+                @if (textareaConfig()?.maxLength) {
+                    <div class="zg-char-count">
+                        {{ textareaCharCount() }} / {{ textareaConfig()?.maxLength }}
+                    </div>
+                }
+            }
+
+            @case ('file') {
+                <div class="zg-file-field" [class.zg-file-field--error]="hasError()">
+                    <input
+                        #fileInput
+                        [id]="field().name"
+                        type="file"
+                        [accept]="fileAccept()"
+                        [multiple]="fileConfig()?.multiple ?? false"
+                        [disabled]="isDisabled()"
+                        (change)="onFileChange($event)"
+                        class="zg-file-input"
+                    />
+                    <label [for]="field().name" class="zg-file-label">
+                        <span class="zg-file-icon">📁</span>
+                        <span class="zg-file-text">
+                            {{ fileConfig()?.multiple ? 'Dosyaları seçin veya sürükleyin' : 'Dosya seçin veya sürükleyin' }}
+                        </span>
+                    </label>
+                    
+                    @if (fileValue()) {
+                        <div class="zg-file-preview">
+                            @if (isFileArray()) {
+                                @for (file of fileValueArray(); track file.name) {
+                                    <div class="zg-file-item">
+                                        @if (isImageFile(file)) {
+                                            <img [src]="file.preview" [alt]="file.name" class="zg-file-thumb" />
+                                        } @else {
+                                            <span class="zg-file-icon-small">{{ getFileIcon(file) }}</span>
+                                        }
+                                        <span class="zg-file-name">{{ file.name }}</span>
+                                        <span class="zg-file-size">{{ formatFileSize(file.size) }}</span>
+                                        <button type="button" 
+                                                class="zg-file-remove"
+                                                (click)="removeFile(file)"
+                                                [disabled]="isDisabled()">×</button>
+                                    </div>
+                                }
+                            } @else {
+                                <div class="zg-file-item">
+                                    @if (isImageFile(fileValueSingle()!)) {
+                                        <img [src]="fileValueSingle()!.preview" [alt]="fileValueSingle()!.name" class="zg-file-thumb" />
+                                    } @else {
+                                        <span class="zg-file-icon-small">{{ getFileIcon(fileValueSingle()!) }}</span>
+                                    }
+                                    <span class="zg-file-name">{{ fileValueSingle()!.name }}</span>
+                                    <span class="zg-file-size">{{ formatFileSize(fileValueSingle()!.size) }}</span>
+                                    <button type="button" 
+                                            class="zg-file-remove"
+                                            (click)="clearFile()"
+                                            [disabled]="isDisabled()">×</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
             }
 
             @default {
@@ -8352,7 +8727,504 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImpo
     `, changeDetection: ChangeDetectionStrategy.OnPush, providers: [
                         { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => ZgAutoFieldComponent), multi: true },
                         { provide: NG_VALIDATORS, useExisting: forwardRef(() => ZgAutoFieldComponent), multi: true },
-                    ], styles: [":host{display:block;margin-bottom:1rem}.zg-label{display:block;margin-bottom:.25rem;font-weight:500;font-size:.875rem}.zg-required{color:#dc2626;margin-left:.125rem}.zg-input,.zg-select,.zg-textarea{width:100%;padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:.375rem;font-size:1rem;transition:border-color .15s,box-shadow .15s}.zg-input:focus,.zg-select:focus,.zg-textarea:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px #3b82f61a}.zg-input--error,.zg-select--error,.zg-textarea--error{border-color:#dc2626}.zg-input:disabled,.zg-select:disabled,.zg-textarea:disabled{background-color:#f3f4f6;cursor:not-allowed}.zg-checkbox{display:flex;align-items:center;gap:.5rem;cursor:pointer}.zg-checkbox input{width:1rem;height:1rem}.zg-hint{color:#6b7280;font-size:.75rem;margin-top:.25rem}.zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}.zg-password-strength{height:4px;background:#e5e7eb;border-radius:2px;margin-top:.25rem;overflow:hidden}.zg-password-strength-bar{height:100%;transition:width .3s,background-color .3s}.zg-strength-weak{background-color:#dc2626}.zg-strength-fair{background-color:#f59e0b}.zg-strength-good{background-color:#10b981}.zg-strength-strong{background-color:#059669}.zg-color-field{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.zg-color-input{width:3rem;height:2.5rem;padding:.25rem;border:1px solid #d1d5db;border-radius:.375rem;cursor:pointer}.zg-color-text{flex:1;min-width:100px}.zg-color-presets{display:flex;gap:.25rem;flex-wrap:wrap}.zg-color-preset{width:1.5rem;height:1.5rem;border:2px solid transparent;border-radius:.25rem;cursor:pointer;padding:0}.zg-color-preset:hover{border-color:#9ca3af}.zg-color-preset--selected{border-color:#3b82f6}.zg-color-preset:disabled{opacity:.5;cursor:not-allowed}\n"] }]
+                    ], styles: [":host{display:block;margin-bottom:1rem}.zg-label{display:block;margin-bottom:.25rem;font-weight:500;font-size:.875rem}.zg-required{color:#dc2626;margin-left:.125rem}.zg-input,.zg-select,.zg-textarea{width:100%;padding:.5rem .75rem;border:1px solid #d1d5db;border-radius:.375rem;font-size:1rem;transition:border-color .15s,box-shadow .15s;background-color:#fff}.zg-input:focus,.zg-select:focus,.zg-textarea:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px #3b82f61a}.zg-input--error,.zg-select--error,.zg-textarea--error{border-color:#dc2626}.zg-input:disabled,.zg-select:disabled,.zg-textarea:disabled{background-color:#f3f4f6;cursor:not-allowed}.zg-checkbox{display:flex;align-items:center;gap:.5rem;cursor:pointer}.zg-checkbox input{width:1rem;height:1rem;cursor:pointer}.zg-hint{color:#6b7280;font-size:.75rem;margin-top:.25rem}.zg-error{color:#dc2626;font-size:.75rem;margin-top:.25rem}.zg-char-count{color:#6b7280;font-size:.75rem;text-align:right;margin-top:.25rem}.zg-password-wrapper{position:relative;display:flex}.zg-password-wrapper .zg-input{padding-right:2.5rem}.zg-password-toggle{position:absolute;right:.5rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1rem;padding:.25rem}.zg-password-strength{height:4px;background:#e5e7eb;border-radius:2px;margin-top:.5rem;overflow:hidden;display:flex;align-items:center;gap:.5rem}.zg-password-strength-bar{height:100%;transition:width .3s,background-color .3s;flex-shrink:0}.zg-strength-weak{background-color:#dc2626}.zg-strength-fair{background-color:#f59e0b}.zg-strength-good{background-color:#10b981}.zg-strength-strong{background-color:#059669}.zg-strength-text{font-size:.7rem;color:#6b7280;white-space:nowrap}.zg-color-field{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.zg-color-input{width:3rem;height:2.5rem;padding:.25rem;border:1px solid #d1d5db;border-radius:.375rem;cursor:pointer}.zg-color-text{flex:1;min-width:100px}.zg-color-presets{display:flex;gap:.25rem;flex-wrap:wrap}.zg-color-preset{width:1.5rem;height:1.5rem;border:2px solid transparent;border-radius:.25rem;cursor:pointer;padding:0}.zg-color-preset:hover{border-color:#9ca3af}.zg-color-preset--selected{border-color:#3b82f6}.zg-color-preset:disabled{opacity:.5;cursor:not-allowed}.zg-multiselect{display:flex;flex-direction:column;gap:.5rem}.zg-multiselect-selected{display:flex;flex-wrap:wrap;gap:.25rem;min-height:1.5rem}.zg-multiselect-chip{display:inline-flex;align-items:center;gap:.25rem;padding:.125rem .5rem;background-color:#e5e7eb;border-radius:9999px;font-size:.875rem}.zg-multiselect-chip-remove{background:none;border:none;cursor:pointer;font-size:1rem;line-height:1;color:#6b7280;padding:0}.zg-multiselect-chip-remove:hover{color:#dc2626}.zg-multiselect-select-all{align-self:flex-start;padding:.25rem .5rem;font-size:.75rem;background:#f3f4f6;border:1px solid #d1d5db;border-radius:.25rem;cursor:pointer}.zg-multiselect--error .zg-select{border-color:#dc2626}.zg-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}.zg-file-label{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;border:2px dashed #d1d5db;border-radius:.5rem;cursor:pointer;transition:border-color .15s,background-color .15s}.zg-file-label:hover{border-color:#3b82f6;background-color:#f0f9ff}.zg-file-icon{font-size:2rem;margin-bottom:.5rem}.zg-file-text{color:#6b7280;font-size:.875rem}.zg-file-preview{margin-top:.5rem;display:flex;flex-direction:column;gap:.5rem}.zg-file-item{display:flex;align-items:center;gap:.5rem;padding:.5rem;background-color:#f9fafb;border-radius:.375rem}.zg-file-thumb{width:2.5rem;height:2.5rem;object-fit:cover;border-radius:.25rem}.zg-file-icon-small{font-size:1.5rem}.zg-file-name{flex:1;font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zg-file-size{font-size:.75rem;color:#6b7280}.zg-file-remove{background:none;border:none;cursor:pointer;font-size:1.25rem;color:#6b7280;padding:.25rem}.zg-file-remove:hover{color:#dc2626}.zg-file-field--error .zg-file-label{border-color:#dc2626}\n"] }]
+        }] });
+
+/**
+ * @fileoverview
+ * TR: GroupField için Native UI render bileşeni.
+ * İç içe (nested) form alanlarını gruplar.
+ *
+ * EN: Native UI render component for GroupField.
+ * Groups nested form fields.
+ */
+class ZgNativeGroupComponent {
+    field = input.required();
+    state = input.required();
+    showErrors = input(true);
+    isCollapsed = signal(false);
+    constructor() {
+        // Initialize collapsed state from config
+        const field = this.field();
+        if (field?.config?.collapsed) {
+            this.isCollapsed.set(true);
+        }
+    }
+    groupError = computed(() => {
+        const errors = Object.values(this.state().errors()).filter(Boolean);
+        return errors.length > 0 ? errors[0] : null;
+    });
+    toggleCollapse() {
+        if (this.field().collapsible) {
+            this.isCollapsed.update(v => !v);
+        }
+    }
+    getFieldValue(name) {
+        return this.state().fields[name]?.value() ?? null;
+    }
+    setFieldValue(name, value) {
+        this.state().setValue(name, value);
+    }
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgNativeGroupComponent, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "17.3.12", type: ZgNativeGroupComponent, isStandalone: true, selector: "zg-native-group", inputs: { field: { classPropertyName: "field", publicName: "field", isSignal: true, isRequired: true, transformFunction: null }, state: { classPropertyName: "state", publicName: "state", isSignal: true, isRequired: true, transformFunction: null }, showErrors: { classPropertyName: "showErrors", publicName: "showErrors", isSignal: true, isRequired: false, transformFunction: null } }, ngImport: i0, template: `
+        <fieldset 
+            class="zg-group"
+            [class.zg-group--collapsible]="field().collapsible"
+            [class.zg-group--collapsed]="isCollapsed()">
+            
+            @if (field().config.showTitle !== false) {
+                <legend class="zg-group-legend" (click)="toggleCollapse()">
+                    {{ field().label }}
+                    @if (field().collapsible) {
+                        <span class="zg-group-toggle">{{ isCollapsed() ? '▶' : '▼' }}</span>
+                    }
+                </legend>
+            }
+            
+            @if (!isCollapsed()) {
+                <div
+                        class="zg-group-content"
+                        [class.zg-group-content--vertical]="field().layout === 'vertical'"
+                        [class.zg-group-content--horizontal]="field().layout === 'horizontal'"
+                        [class.zg-group-content--grid]="field().layout === 'grid'"
+                        [style.--zg-grid-columns]="field().columns">
+
+                @for (subField of field().getFields(); track subField.name) {
+                        <div class="zg-group-field">
+                            <zg-auto-field
+                                [field]="subField"
+                                [ngModel]="getFieldValue(subField.name)"
+                                (ngModelChange)="setFieldValue(subField.name, $event)"
+                            />
+                        </div>
+                    }
+                </div>
+            }
+            
+            @if (showErrors() && groupError()) {
+                <div class="zg-group-error" role="alert">{{ groupError() }}</div>
+            }
+        </fieldset>
+    `, isInline: true, styles: [":host{display:block;--zg-grid-columns: 2}.zg-group{border:1px solid #e5e7eb;border-radius:.5rem;padding:1rem;margin-bottom:1rem}.zg-group-legend{font-weight:600;font-size:.875rem;color:#374151;padding:0 .5rem}.zg-group--collapsible .zg-group-legend{cursor:pointer;-webkit-user-select:none;user-select:none}.zg-group-toggle{font-size:.75rem;margin-left:.5rem}.zg-group-content{display:flex;flex-direction:column;gap:0}.zg-group-content--horizontal{flex-direction:row;flex-wrap:wrap;gap:1rem}.zg-group-content--horizontal .zg-group-field{flex:1;min-width:200px}.zg-group-content--grid{display:grid;grid-template-columns:repeat(var(--zg-grid-columns),1fr);gap:1rem}.zg-group-error{color:#dc2626;font-size:.75rem;margin-top:.5rem}.zg-group--collapsed .zg-group-content{display:none}\n"], dependencies: [{ kind: "component", type: ZgAutoFieldComponent, selector: "zg-auto-field", inputs: ["field", "showLabel", "showHint", "showErrors"] }, { kind: "ngmodule", type: FormsModule }, { kind: "directive", type: i1.NgControlStatus, selector: "[formControlName],[ngModel],[formControl]" }, { kind: "directive", type: i1.NgModel, selector: "[ngModel]:not([formControlName]):not([formControl])", inputs: ["name", "disabled", "ngModel", "ngModelOptions"], outputs: ["ngModelChange"], exportAs: ["ngModel"] }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgNativeGroupComponent, decorators: [{
+            type: Component,
+            args: [{ selector: 'zg-native-group', standalone: true, imports: [ZgAutoFieldComponent, FormsModule], template: `
+        <fieldset 
+            class="zg-group"
+            [class.zg-group--collapsible]="field().collapsible"
+            [class.zg-group--collapsed]="isCollapsed()">
+            
+            @if (field().config.showTitle !== false) {
+                <legend class="zg-group-legend" (click)="toggleCollapse()">
+                    {{ field().label }}
+                    @if (field().collapsible) {
+                        <span class="zg-group-toggle">{{ isCollapsed() ? '▶' : '▼' }}</span>
+                    }
+                </legend>
+            }
+            
+            @if (!isCollapsed()) {
+                <div
+                        class="zg-group-content"
+                        [class.zg-group-content--vertical]="field().layout === 'vertical'"
+                        [class.zg-group-content--horizontal]="field().layout === 'horizontal'"
+                        [class.zg-group-content--grid]="field().layout === 'grid'"
+                        [style.--zg-grid-columns]="field().columns">
+
+                @for (subField of field().getFields(); track subField.name) {
+                        <div class="zg-group-field">
+                            <zg-auto-field
+                                [field]="subField"
+                                [ngModel]="getFieldValue(subField.name)"
+                                (ngModelChange)="setFieldValue(subField.name, $event)"
+                            />
+                        </div>
+                    }
+                </div>
+            }
+            
+            @if (showErrors() && groupError()) {
+                <div class="zg-group-error" role="alert">{{ groupError() }}</div>
+            }
+        </fieldset>
+    `, changeDetection: ChangeDetectionStrategy.OnPush, styles: [":host{display:block;--zg-grid-columns: 2}.zg-group{border:1px solid #e5e7eb;border-radius:.5rem;padding:1rem;margin-bottom:1rem}.zg-group-legend{font-weight:600;font-size:.875rem;color:#374151;padding:0 .5rem}.zg-group--collapsible .zg-group-legend{cursor:pointer;-webkit-user-select:none;user-select:none}.zg-group-toggle{font-size:.75rem;margin-left:.5rem}.zg-group-content{display:flex;flex-direction:column;gap:0}.zg-group-content--horizontal{flex-direction:row;flex-wrap:wrap;gap:1rem}.zg-group-content--horizontal .zg-group-field{flex:1;min-width:200px}.zg-group-content--grid{display:grid;grid-template-columns:repeat(var(--zg-grid-columns),1fr);gap:1rem}.zg-group-error{color:#dc2626;font-size:.75rem;margin-top:.5rem}.zg-group--collapsed .zg-group-content{display:none}\n"] }]
+        }], ctorParameters: () => [] });
+
+/**
+ * @fileoverview
+ * TR: ArrayField için Native UI render bileşeni.
+ * Tekrarlayan (repeater) form satırlarını yönetir.
+ *
+ * EN: Native UI render component for ArrayField.
+ * Manages repeating form rows.
+ */
+class ZgNativeArrayComponent {
+    field = input.required();
+    state = input.required();
+    addItem() {
+        this.state().add();
+    }
+    removeItem(id) {
+        this.state().remove(id);
+    }
+    onDrop(event) {
+        if (event.previousIndex !== event.currentIndex) {
+            this.state().move(event.previousIndex, event.currentIndex);
+        }
+    }
+    getItemFieldValue(item, fieldName) {
+        return item.fields[fieldName]?.value() ?? null;
+    }
+    setItemFieldValue(item, fieldName, value) {
+        const fieldValue = item.fields[fieldName];
+        if (fieldValue) {
+            fieldValue.value.set(value);
+        }
+    }
+    getItemErrors(item) {
+        const errors = item.errors();
+        return Object.entries(errors)
+            .filter(([, msg]) => msg !== null)
+            .map(([field, message]) => ({ field, message: message }));
+    }
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgNativeArrayComponent, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "17.3.12", type: ZgNativeArrayComponent, isStandalone: true, selector: "zg-native-array", inputs: { field: { classPropertyName: "field", publicName: "field", isSignal: true, isRequired: true, transformFunction: null }, state: { classPropertyName: "state", publicName: "state", isSignal: true, isRequired: true, transformFunction: null } }, ngImport: i0, template: `
+        <div class="zg-array">
+            <div class="zg-array-header">
+                <span class="zg-array-label">{{ field().label }}</span>
+                <span class="zg-array-count">{{ state().count() }} kayıt</span>
+            </div>
+
+            <div 
+                class="zg-array-items"
+                cdkDropList
+                [cdkDropListDisabled]="!field().config.sortable"
+                (cdkDropListDropped)="onDrop($event)">
+                
+                @for (item of state().items(); track item.id; let idx = $index) {
+                    <div 
+                        class="zg-array-item"
+                        [class.zg-array-item--invalid]="!item.valid()"
+                        cdkDrag
+                        [cdkDragDisabled]="!field().config.sortable">
+                        
+                        <div class="zg-array-item-header">
+                            @if (field().config.sortable) {
+                                <span class="zg-array-drag-handle" cdkDragHandle>⋮⋮</span>
+                            }
+                            <span class="zg-array-item-title">{{ field().getItemTitle(idx) }}</span>
+                            <button 
+                                type="button"
+                                class="zg-array-remove-btn"
+                                [disabled]="!state().canRemove()"
+                                (click)="removeItem(item.id)"
+                                [title]="field().config.removeLabel ?? 'Sil'">
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <div class="zg-array-item-fields">
+                            @for (subField of field().getItemFields(); track subField.name) {
+                                <div class="zg-array-field">
+                                    <zg-auto-field
+                                        [field]="subField"
+                                        [ngModel]="getItemFieldValue(item, subField.name)"
+                                        (ngModelChange)="setItemFieldValue(item, subField.name, $event)"
+                                    />
+                                </div>
+                            }
+                        </div>
+                        
+                        @if (!item.valid()) {
+                            <div class="zg-array-item-errors">
+                                @for (error of getItemErrors(item); track error.field) {
+                                    <span class="zg-array-item-error">{{ error.field }}: {{ error.message }}</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (state().items().length === 0) {
+                <div class="zg-array-empty">
+                    Henüz kayıt eklenmedi
+                </div>
+            }
+
+            <div class="zg-array-footer">
+                <button 
+                    type="button"
+                    class="zg-array-add-btn"
+                    [disabled]="!state().canAdd()"
+                    (click)="addItem()">
+                    + {{ field().config.addLabel ?? 'Ekle' }}
+                </button>
+                
+                @if (field().config.min) {
+                    <span class="zg-array-limits">Min: {{ field().config.min }}</span>
+                }
+                @if (field().config.max) {
+                    <span class="zg-array-limits">Max: {{ field().config.max }}</span>
+                }
+            </div>
+        </div>
+    `, isInline: true, styles: [".zg-array{border:1px solid #e5e7eb;border-radius:.5rem;padding:1rem;margin-bottom:1rem}.zg-array-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid #e5e7eb}.zg-array-label{font-weight:600;font-size:.875rem;color:#374151}.zg-array-count{font-size:.75rem;color:#6b7280;background:#f3f4f6;padding:.125rem .5rem;border-radius:9999px}.zg-array-items{display:flex;flex-direction:column;gap:.75rem}.zg-array-item{border:1px solid #e5e7eb;border-radius:.375rem;padding:.75rem;background:#fafafa}.zg-array-item--invalid{border-color:#fca5a5;background:#fef2f2}.zg-array-item-header{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1px solid #e5e7eb}.zg-array-drag-handle{cursor:grab;color:#9ca3af;-webkit-user-select:none;user-select:none}.zg-array-drag-handle:active{cursor:grabbing}.zg-array-item-title{flex:1;font-size:.75rem;font-weight:500;color:#6b7280}.zg-array-remove-btn{background:none;border:none;cursor:pointer;color:#9ca3af;font-size:1rem;padding:.25rem;line-height:1}.zg-array-remove-btn:hover:not(:disabled){color:#dc2626}.zg-array-remove-btn:disabled{opacity:.5;cursor:not-allowed}.zg-array-item-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.5rem}.zg-array-item-errors{margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem}.zg-array-item-error{font-size:.7rem;color:#dc2626;background:#fee2e2;padding:.125rem .5rem;border-radius:.25rem}.zg-array-empty{text-align:center;padding:2rem;color:#9ca3af;font-size:.875rem}.zg-array-footer{display:flex;align-items:center;gap:1rem;margin-top:1rem;padding-top:.75rem;border-top:1px solid #e5e7eb}.zg-array-add-btn{padding:.5rem 1rem;background:#3b82f6;color:#fff;border:none;border-radius:.375rem;cursor:pointer;font-size:.875rem;font-weight:500;transition:background .15s}.zg-array-add-btn:hover:not(:disabled){background:#2563eb}.zg-array-add-btn:disabled{background:#9ca3af;cursor:not-allowed}.zg-array-limits{font-size:.75rem;color:#6b7280}.cdk-drag-preview{box-shadow:0 4px 6px -1px #0000001a}.cdk-drag-placeholder{opacity:.5}.cdk-drag-animating{transition:transform .25s cubic-bezier(0,0,.2,1)}\n"], dependencies: [{ kind: "component", type: ZgAutoFieldComponent, selector: "zg-auto-field", inputs: ["field", "showLabel", "showHint", "showErrors"] }, { kind: "ngmodule", type: DragDropModule }, { kind: "directive", type: i1$1.CdkDropList, selector: "[cdkDropList], cdk-drop-list", inputs: ["cdkDropListConnectedTo", "cdkDropListData", "cdkDropListOrientation", "id", "cdkDropListLockAxis", "cdkDropListDisabled", "cdkDropListSortingDisabled", "cdkDropListEnterPredicate", "cdkDropListSortPredicate", "cdkDropListAutoScrollDisabled", "cdkDropListAutoScrollStep", "cdkDropListElementContainer"], outputs: ["cdkDropListDropped", "cdkDropListEntered", "cdkDropListExited", "cdkDropListSorted"], exportAs: ["cdkDropList"] }, { kind: "directive", type: i1$1.CdkDrag, selector: "[cdkDrag]", inputs: ["cdkDragData", "cdkDragLockAxis", "cdkDragRootElement", "cdkDragBoundary", "cdkDragStartDelay", "cdkDragFreeDragPosition", "cdkDragDisabled", "cdkDragConstrainPosition", "cdkDragPreviewClass", "cdkDragPreviewContainer", "cdkDragScale"], outputs: ["cdkDragStarted", "cdkDragReleased", "cdkDragEnded", "cdkDragEntered", "cdkDragExited", "cdkDragDropped", "cdkDragMoved"], exportAs: ["cdkDrag"] }, { kind: "directive", type: i1$1.CdkDragHandle, selector: "[cdkDragHandle]", inputs: ["cdkDragHandleDisabled"] }, { kind: "ngmodule", type: FormsModule }, { kind: "directive", type: i1.NgControlStatus, selector: "[formControlName],[ngModel],[formControl]" }, { kind: "directive", type: i1.NgModel, selector: "[ngModel]:not([formControlName]):not([formControl])", inputs: ["name", "disabled", "ngModel", "ngModelOptions"], outputs: ["ngModelChange"], exportAs: ["ngModel"] }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgNativeArrayComponent, decorators: [{
+            type: Component,
+            args: [{ selector: 'zg-native-array', standalone: true, imports: [ZgAutoFieldComponent, DragDropModule, FormsModule], template: `
+        <div class="zg-array">
+            <div class="zg-array-header">
+                <span class="zg-array-label">{{ field().label }}</span>
+                <span class="zg-array-count">{{ state().count() }} kayıt</span>
+            </div>
+
+            <div 
+                class="zg-array-items"
+                cdkDropList
+                [cdkDropListDisabled]="!field().config.sortable"
+                (cdkDropListDropped)="onDrop($event)">
+                
+                @for (item of state().items(); track item.id; let idx = $index) {
+                    <div 
+                        class="zg-array-item"
+                        [class.zg-array-item--invalid]="!item.valid()"
+                        cdkDrag
+                        [cdkDragDisabled]="!field().config.sortable">
+                        
+                        <div class="zg-array-item-header">
+                            @if (field().config.sortable) {
+                                <span class="zg-array-drag-handle" cdkDragHandle>⋮⋮</span>
+                            }
+                            <span class="zg-array-item-title">{{ field().getItemTitle(idx) }}</span>
+                            <button 
+                                type="button"
+                                class="zg-array-remove-btn"
+                                [disabled]="!state().canRemove()"
+                                (click)="removeItem(item.id)"
+                                [title]="field().config.removeLabel ?? 'Sil'">
+                                ✕
+                            </button>
+                        </div>
+                        
+                        <div class="zg-array-item-fields">
+                            @for (subField of field().getItemFields(); track subField.name) {
+                                <div class="zg-array-field">
+                                    <zg-auto-field
+                                        [field]="subField"
+                                        [ngModel]="getItemFieldValue(item, subField.name)"
+                                        (ngModelChange)="setItemFieldValue(item, subField.name, $event)"
+                                    />
+                                </div>
+                            }
+                        </div>
+                        
+                        @if (!item.valid()) {
+                            <div class="zg-array-item-errors">
+                                @for (error of getItemErrors(item); track error.field) {
+                                    <span class="zg-array-item-error">{{ error.field }}: {{ error.message }}</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (state().items().length === 0) {
+                <div class="zg-array-empty">
+                    Henüz kayıt eklenmedi
+                </div>
+            }
+
+            <div class="zg-array-footer">
+                <button 
+                    type="button"
+                    class="zg-array-add-btn"
+                    [disabled]="!state().canAdd()"
+                    (click)="addItem()">
+                    + {{ field().config.addLabel ?? 'Ekle' }}
+                </button>
+                
+                @if (field().config.min) {
+                    <span class="zg-array-limits">Min: {{ field().config.min }}</span>
+                }
+                @if (field().config.max) {
+                    <span class="zg-array-limits">Max: {{ field().config.max }}</span>
+                }
+            </div>
+        </div>
+    `, changeDetection: ChangeDetectionStrategy.OnPush, styles: [".zg-array{border:1px solid #e5e7eb;border-radius:.5rem;padding:1rem;margin-bottom:1rem}.zg-array-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid #e5e7eb}.zg-array-label{font-weight:600;font-size:.875rem;color:#374151}.zg-array-count{font-size:.75rem;color:#6b7280;background:#f3f4f6;padding:.125rem .5rem;border-radius:9999px}.zg-array-items{display:flex;flex-direction:column;gap:.75rem}.zg-array-item{border:1px solid #e5e7eb;border-radius:.375rem;padding:.75rem;background:#fafafa}.zg-array-item--invalid{border-color:#fca5a5;background:#fef2f2}.zg-array-item-header{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1px solid #e5e7eb}.zg-array-drag-handle{cursor:grab;color:#9ca3af;-webkit-user-select:none;user-select:none}.zg-array-drag-handle:active{cursor:grabbing}.zg-array-item-title{flex:1;font-size:.75rem;font-weight:500;color:#6b7280}.zg-array-remove-btn{background:none;border:none;cursor:pointer;color:#9ca3af;font-size:1rem;padding:.25rem;line-height:1}.zg-array-remove-btn:hover:not(:disabled){color:#dc2626}.zg-array-remove-btn:disabled{opacity:.5;cursor:not-allowed}.zg-array-item-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.5rem}.zg-array-item-errors{margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem}.zg-array-item-error{font-size:.7rem;color:#dc2626;background:#fee2e2;padding:.125rem .5rem;border-radius:.25rem}.zg-array-empty{text-align:center;padding:2rem;color:#9ca3af;font-size:.875rem}.zg-array-footer{display:flex;align-items:center;gap:1rem;margin-top:1rem;padding-top:.75rem;border-top:1px solid #e5e7eb}.zg-array-add-btn{padding:.5rem 1rem;background:#3b82f6;color:#fff;border:none;border-radius:.375rem;cursor:pointer;font-size:.875rem;font-weight:500;transition:background .15s}.zg-array-add-btn:hover:not(:disabled){background:#2563eb}.zg-array-add-btn:disabled{background:#9ca3af;cursor:not-allowed}.zg-array-limits{font-size:.75rem;color:#6b7280}.cdk-drag-preview{box-shadow:0 4px 6px -1px #0000001a}.cdk-drag-placeholder{opacity:.5}.cdk-drag-animating{transition:transform .25s cubic-bezier(0,0,.2,1)}\n"] }]
+        }] });
+
+class ZgFormRendererComponent {
+    schema = input.required();
+    formState = input.required();
+    config = input();
+    submitted = output();
+    resetted = output();
+    fields = computed(() => this.schema().getFields());
+    isGroupField(field) {
+        return field instanceof GroupField;
+    }
+    isArrayField(field) {
+        return field instanceof ArrayField;
+    }
+    asGroupField(field) {
+        return field;
+    }
+    asArrayField(field) {
+        return field;
+    }
+    getFieldValue(name) {
+        const fields = this.formState().fields;
+        return fields[name]?.value() ?? null;
+    }
+    setFieldValue(name, value) {
+        this.formState().setValue(name, value);
+    }
+    getGroupState(field) {
+        // GroupField için özel state yönetimi
+        const groupField = field;
+        const currentValue = this.getFieldValue(field.name);
+        return groupField.createGroupState(currentValue ?? {});
+    }
+    getArrayState(field) {
+        // ArrayField için özel state yönetimi
+        const arrayField = field;
+        const currentValue = this.getFieldValue(field.name);
+        return arrayField.createArrayState(currentValue ?? []);
+    }
+    async handleSubmit(event) {
+        event.preventDefault();
+        const isValid = await this.formState().validateAll();
+        if (isValid) {
+            try {
+                const values = this.formState().getValues();
+                this.submitted.emit(values);
+            }
+            catch (error) {
+                console.error('Form validation failed:', error);
+            }
+        }
+    }
+    handleReset() {
+        this.formState().reset();
+        this.resetted.emit();
+    }
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgFormRendererComponent, deps: [], target: i0.ɵɵFactoryTarget.Component });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "17.3.12", type: ZgFormRendererComponent, isStandalone: true, selector: "zg-form-renderer", inputs: { schema: { classPropertyName: "schema", publicName: "schema", isSignal: true, isRequired: true, transformFunction: null }, formState: { classPropertyName: "formState", publicName: "formState", isSignal: true, isRequired: true, transformFunction: null }, config: { classPropertyName: "config", publicName: "config", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { submitted: "submitted", resetted: "resetted" }, ngImport: i0, template: `
+        <form
+                class="zg-form"
+                [class.zg-form--vertical]="config()?.layout === 'vertical' || !config()?.layout"
+                [class.zg-form--horizontal]="config()?.layout === 'horizontal'"
+                [class.zg-form--grid]="config()?.layout === 'grid'"
+                [ngStyle]="{'--zg-form-columns': config()?.columns ?? 1}"
+                (submit)="handleSubmit($event)">
+
+
+        @for (field of fields(); track field.name) {
+                <div class="zg-form-field">
+                    @if (isGroupField(field)) {
+                        <zg-native-group
+                            [field]="asGroupField(field)"
+                            [state]="getGroupState(field)"
+                        />
+                    } @else if (isArrayField(field)) {
+                        <zg-native-array
+                            [field]="asArrayField(field)"
+                            [state]="getArrayState(field)"
+                        />
+                    } @else {
+                        <zg-auto-field
+                            [field]="field"
+                            [ngModel]="getFieldValue(field.name)"
+                            (ngModelChange)="setFieldValue(field.name, $event)"
+                        />
+                    }
+                </div>
+            }
+            
+            @if (config()?.showSubmitButton !== false || config()?.showResetButton) {
+                <div class="zg-form-actions">
+                    @if (config()?.showResetButton) {
+                        <button 
+                            type="button" 
+                            class="zg-btn zg-btn--secondary"
+                            (click)="handleReset()">
+                            {{ config()?.resetText ?? 'Sıfırla' }}
+                        </button>
+                    }
+                    @if (config()?.showSubmitButton !== false) {
+                        <button 
+                            type="submit" 
+                            class="zg-btn zg-btn--primary"
+                            [disabled]="config()?.submitDisabledWhenInvalid && !formState().valid()">
+                            {{ config()?.submitText ?? 'Kaydet' }}
+                        </button>
+                    }
+                </div>
+            }
+        </form>
+    `, isInline: true, styles: [":host{display:block;--zg-form-columns: 1}.zg-form{display:flex;flex-direction:column;gap:0}.zg-form--horizontal{flex-direction:row;flex-wrap:wrap;gap:1rem}.zg-form--horizontal .zg-form-field{flex:1;min-width:250px}.zg-form--grid{display:grid;grid-template-columns:repeat(var(--zg-form-columns),1fr);gap:1rem}.zg-form-actions{display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem;padding-top:1rem;border-top:1px solid #e5e7eb}.zg-btn{padding:.625rem 1.25rem;border-radius:.375rem;font-size:.875rem;font-weight:500;cursor:pointer;transition:all .15s;border:1px solid transparent}.zg-btn--primary{background:#3b82f6;color:#fff;border-color:#3b82f6}.zg-btn--primary:hover:not(:disabled){background:#2563eb;border-color:#2563eb}.zg-btn--primary:disabled{background:#93c5fd;border-color:#93c5fd;cursor:not-allowed}.zg-btn--secondary{background:#fff;color:#374151;border-color:#d1d5db}.zg-btn--secondary:hover:not(:disabled){background:#f9fafb;border-color:#9ca3af}\n"], dependencies: [{ kind: "component", type: ZgAutoFieldComponent, selector: "zg-auto-field", inputs: ["field", "showLabel", "showHint", "showErrors"] }, { kind: "component", type: ZgNativeGroupComponent, selector: "zg-native-group", inputs: ["field", "state", "showErrors"] }, { kind: "component", type: ZgNativeArrayComponent, selector: "zg-native-array", inputs: ["field", "state"] }, { kind: "ngmodule", type: FormsModule }, { kind: "directive", type: i1.ɵNgNoValidate, selector: "form:not([ngNoForm]):not([ngNativeValidate])" }, { kind: "directive", type: i1.NgControlStatus, selector: "[formControlName],[ngModel],[formControl]" }, { kind: "directive", type: i1.NgControlStatusGroup, selector: "[formGroupName],[formArrayName],[ngModelGroup],[formGroup],form:not([ngNoForm]),[ngForm]" }, { kind: "directive", type: i1.NgModel, selector: "[ngModel]:not([formControlName]):not([formControl])", inputs: ["name", "disabled", "ngModel", "ngModelOptions"], outputs: ["ngModelChange"], exportAs: ["ngModel"] }, { kind: "directive", type: i1.NgForm, selector: "form:not([ngNoForm]):not([formGroup]),ng-form,[ngForm]", inputs: ["ngFormOptions"], outputs: ["ngSubmit"], exportAs: ["ngForm"] }, { kind: "directive", type: NgStyle, selector: "[ngStyle]", inputs: ["ngStyle"] }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "17.3.12", ngImport: i0, type: ZgFormRendererComponent, decorators: [{
+            type: Component,
+            args: [{ selector: 'zg-form-renderer', standalone: true, imports: [ZgAutoFieldComponent, ZgNativeGroupComponent, ZgNativeArrayComponent, FormsModule, NgStyle], template: `
+        <form
+                class="zg-form"
+                [class.zg-form--vertical]="config()?.layout === 'vertical' || !config()?.layout"
+                [class.zg-form--horizontal]="config()?.layout === 'horizontal'"
+                [class.zg-form--grid]="config()?.layout === 'grid'"
+                [ngStyle]="{'--zg-form-columns': config()?.columns ?? 1}"
+                (submit)="handleSubmit($event)">
+
+
+        @for (field of fields(); track field.name) {
+                <div class="zg-form-field">
+                    @if (isGroupField(field)) {
+                        <zg-native-group
+                            [field]="asGroupField(field)"
+                            [state]="getGroupState(field)"
+                        />
+                    } @else if (isArrayField(field)) {
+                        <zg-native-array
+                            [field]="asArrayField(field)"
+                            [state]="getArrayState(field)"
+                        />
+                    } @else {
+                        <zg-auto-field
+                            [field]="field"
+                            [ngModel]="getFieldValue(field.name)"
+                            (ngModelChange)="setFieldValue(field.name, $event)"
+                        />
+                    }
+                </div>
+            }
+            
+            @if (config()?.showSubmitButton !== false || config()?.showResetButton) {
+                <div class="zg-form-actions">
+                    @if (config()?.showResetButton) {
+                        <button 
+                            type="button" 
+                            class="zg-btn zg-btn--secondary"
+                            (click)="handleReset()">
+                            {{ config()?.resetText ?? 'Sıfırla' }}
+                        </button>
+                    }
+                    @if (config()?.showSubmitButton !== false) {
+                        <button 
+                            type="submit" 
+                            class="zg-btn zg-btn--primary"
+                            [disabled]="config()?.submitDisabledWhenInvalid && !formState().valid()">
+                            {{ config()?.submitText ?? 'Kaydet' }}
+                        </button>
+                    }
+                </div>
+            }
+        </form>
+    `, changeDetection: ChangeDetectionStrategy.OnPush, styles: [":host{display:block;--zg-form-columns: 1}.zg-form{display:flex;flex-direction:column;gap:0}.zg-form--horizontal{flex-direction:row;flex-wrap:wrap;gap:1rem}.zg-form--horizontal .zg-form-field{flex:1;min-width:250px}.zg-form--grid{display:grid;grid-template-columns:repeat(var(--zg-form-columns),1fr);gap:1rem}.zg-form-actions{display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem;padding-top:1rem;border-top:1px solid #e5e7eb}.zg-btn{padding:.625rem 1.25rem;border-radius:.375rem;font-size:.875rem;font-weight:500;cursor:pointer;transition:all .15s;border:1px solid transparent}.zg-btn--primary{background:#3b82f6;color:#fff;border-color:#3b82f6}.zg-btn--primary:hover:not(:disabled){background:#2563eb;border-color:#2563eb}.zg-btn--primary:disabled{background:#93c5fd;border-color:#93c5fd;cursor:not-allowed}.zg-btn--secondary{background:#fff;color:#374151;border-color:#d1d5db}.zg-btn--secondary:hover:not(:disabled){background:#f9fafb;border-color:#9ca3af}\n"] }]
         }] });
 
 /**
@@ -9309,5 +10181,5 @@ class CrossValidationRunner {
  * Generated bundle index. Do not edit.
  */
 
-export { ArrayField, AsyncValidator, BaseField, BaseUIAdapter, BooleanField, ColorField, CrossValidationRunner, CrossValidators, DateField, DependencyPatterns, DependencyResolver, EN_MESSAGES, EmailField, FIELD_REGISTRY, FileField, FormPersistence, FormSchema, GroupField, I18nService, JsonField, MaterialUIAdapter, MultiselectField, NativeUIAdapter, NumberField, PasswordField, PhoneField, PrimeNGUIAdapter, SchemaFactory, SelectField, StringField, TRValidators, TR_MESSAGES, TextareaField, UIAdapterRegistry, UI_ADAPTER, UrlField, ZgAutoFieldComponent, ZgErrorsComponent, ZgFieldDirective, ZgFormDirective, addMessages, clearAllZignalPersistence, createAsyncValidator, createEmailValidator, createFormGroup, createFormPersistence, createFormSchema, createUniquenessValidator, createUsernameValidator, detectBrowserLocale, getI18n, getLocale, getRegisteredFieldTypes, injectUIAdapter, isFieldTypeRegistered, isValidTCKN, isValidTurkishIBAN, isValidTurkishPhone, isValidTurkishPlate, isValidTurkishPostalCode, isValidVKN, nativeAdapter, normalizeTurkishPhone, normalizedTurkishPhoneSchema, provideUIAdapter, provideUIAdapterFactory, registerFieldType, registerMaterialComponents, registerPrimeNGComponents, setLocale, t, tcknSchema, turkishIbanSchema, turkishPhoneSchema, turkishPlateSchema, turkishPostalCodeSchema, useAutoLocale, vknSchema, zodValidator };
+export { ArrayField, AsyncValidator, BaseField, BaseUIAdapter, BooleanField, ColorField, CrossValidationRunner, CrossValidators, DateField, DependencyPatterns, DependencyResolver, EN_MESSAGES, EmailField, FIELD_REGISTRY, FileField, FormPersistence, FormSchema, GroupField, I18nService, JsonField, MaterialUIAdapter, MultiselectField, NativeUIAdapter, NumberField, PasswordField, PhoneField, PrimeNGUIAdapter, SchemaFactory, SelectField, StringField, TRValidators, TR_MESSAGES, TextareaField, UIAdapterRegistry, UI_ADAPTER, UrlField, ZgAutoFieldComponent, ZgErrorsComponent, ZgFieldDirective, ZgFormDirective, ZgFormRendererComponent, ZgNativeArrayComponent, ZgNativeGroupComponent, addMessages, clearAllZignalPersistence, createAsyncValidator, createEmailValidator, createFormGroup, createFormPersistence, createFormSchema, createUniquenessValidator, createUsernameValidator, detectBrowserLocale, getI18n, getLocale, getRegisteredFieldTypes, injectUIAdapter, isFieldTypeRegistered, isValidTCKN, isValidTurkishIBAN, isValidTurkishPhone, isValidTurkishPlate, isValidTurkishPostalCode, isValidVKN, nativeAdapter, normalizeTurkishPhone, normalizedTurkishPhoneSchema, provideUIAdapter, provideUIAdapterFactory, registerFieldType, registerMaterialComponents, registerPrimeNGComponents, setLocale, t, tcknSchema, turkishIbanSchema, turkishPhoneSchema, turkishPlateSchema, turkishPostalCodeSchema, useAutoLocale, vknSchema, zodValidator };
 //# sourceMappingURL=biyonik-zignal.mjs.map

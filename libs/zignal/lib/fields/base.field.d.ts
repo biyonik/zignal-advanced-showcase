@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { TypeOf, z, ZodType } from 'zod';
 import { IField, FieldConfig, FieldValue, ImportResult } from '../core';
 /**
  * @fileoverview
@@ -398,5 +398,5 @@ export declare abstract class BaseField<T> implements IField<T> {
      *
      * @protected
      */
-    protected applyRequired<S extends z.ZodType>(schema: S): S;
+    protected applyRequired<S extends z.ZodType>(schema: S): ZodType<TypeOf<S>>;
 }

@@ -1,52 +1,28 @@
 import { AbstractControl } from '@angular/forms';
-import { IField } from '../core/interfaces';
+import { FieldValue } from '../core/interfaces';
 import * as i0 from "@angular/core";
 /**
- * @fileoverview
  * TR: Field hatalarını gösteren bileşen.
  * Hem Angular Forms hem de Zignal FieldValue ile çalışır.
- *
- * EN: Component that displays field errors.
- * Works with both Angular Forms and Zignal FieldValue.
- *
- * @author Ahmet ALTUN <ahmet.altun60@gmail.com>
- * @see https://github.com/biyonik/zignal
- */
-/**
- * TR: Field hatalarını gösteren bileşen.
- *
- * EN: Component that displays field errors.
- *
- * @example
- * ```html
- * <!-- Angular Forms ile -->
- * <input formControlName="email" />
- * <zg-errors [control]="form.get('email')" />
- *
- * <!-- Field ile -->
- * <input [zgField]="emailField" />
- * <zg-errors [field]="emailField" [state]="emailState" />
- * ```
  */
 export declare class ZgErrorsComponent {
     /**
-     * TR: Angular Form control.
-     *
-     * EN: Angular Form control.
+     * TR: Zignal FieldValue state (Öncelikli)
      */
-    control?: AbstractControl | null;
+    readonly state: import("@angular/core").InputSignal<FieldValue<unknown>>;
     /**
-     * TR: Zignal field.
-     *
-     * EN: Zignal field.
+     * TR: Angular Form control (Alternatif)
      */
-    field?: IField<unknown>;
+    readonly control: import("@angular/core").InputSignal<AbstractControl<any, any>>;
     /**
-     * TR: Hata mesajını hesaplar.
-     *
-     * EN: Calculates error message.
+     * TR: Hata gösterilsin mi?
      */
-    get errorMessage(): string | null;
+    readonly shouldShow: import("@angular/core").Signal<boolean>;
+    /**
+     * TR: Hata metni
+     */
+    readonly errorText: import("@angular/core").Signal<string>;
+    private extractAngularError;
     static ɵfac: i0.ɵɵFactoryDeclaration<ZgErrorsComponent, never>;
-    static ɵcmp: i0.ɵɵComponentDeclaration<ZgErrorsComponent, "zg-errors", never, { "control": { "alias": "control"; "required": false; }; "field": { "alias": "field"; "required": false; }; }, {}, never, never, true, never>;
+    static ɵcmp: i0.ɵɵComponentDeclaration<ZgErrorsComponent, "zg-errors", never, { "state": { "alias": "state"; "required": false; "isSignal": true; }; "control": { "alias": "control"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
